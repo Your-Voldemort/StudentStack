@@ -67,7 +67,7 @@ export async function createResource(formData: FormData) {
 
   refreshPublicPages();
   revalidatePath("/admin");
-  redirect("/admin");
+  redirect(candidateId ? "/admin/ingestion" : "/admin");
 }
 
 export async function updateResource(id: number, formData: FormData) {
