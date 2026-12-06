@@ -163,6 +163,9 @@ export function SiteFooter() {
           <Link href="/submit" className={styles.navLink}>
             Add a perk
           </Link>
+          <Link href="/privacy" className={styles.navLink}>
+            Privacy
+          </Link>
         </nav>
       </div>
     </footer>
