@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { secureAuthCookies } from "@/lib/supabase/cookie-options";
 
 // Next.js 16 renamed `middleware.ts` to `proxy.ts`. This refreshes the Supabase
 // session cookie on admin routes, /submit, and /my-list, and does the optimistic admin
@@ -36,7 +37,7 @@ export default async function proxy(request: NextRequest) {
           }
           response = NextResponse.next({ request });
           for (const { name, value, options } of cookiesToSet) {
-            response.cookies.set(name, value, options);
+            response.cookies.set(name, value, { ...options, secure: options.secure ?? secureAuthCookies });
           }
         },
       },

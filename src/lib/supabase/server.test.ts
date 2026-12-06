@@ -38,8 +38,16 @@ describe("createServerSupabaseClient", () => {
       { name: "a", value: "1", options: { path: "/" } },
       { name: "b", value: "2", options: {} },
     ]);
-    expect(cookieStore.set).toHaveBeenCalledWith("a", "1", { path: "/" });
-    expect(cookieStore.set).toHaveBeenCalledWith("b", "2", {});
+    // NODE_ENV is "test", so the production-only Secure flag is off here;
+    // see cookie-options.ts.
+    expect(cookieStore.set).toHaveBeenCalledWith("a", "1", { path: "/", secure: false });
+    expect(cookieStore.set).toHaveBeenCalledWith("b", "2", { secure: false });
+  });
+
+  it("keeps an explicit secure option from the auth library", async () => {
+    await createServerSupabaseClient();
+    cookieMethods().setAll([{ name: "a", value: "1", options: { secure: true } }]);
+    expect(cookieStore.set).toHaveBeenCalledWith("a", "1", { secure: true });
   });
 
   it("ignores cookie writes during a Server Component render", async () => {

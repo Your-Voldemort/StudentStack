@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { secureAuthCookies } from "./cookie-options";
 
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
@@ -15,7 +16,7 @@ export async function createServerSupabaseClient() {
         setAll(cookiesToSet) {
           try {
             for (const { name, value, options } of cookiesToSet) {
-              cookieStore.set(name, value, options);
+              cookieStore.set(name, value, { ...options, secure: options.secure ?? secureAuthCookies });
             }
           } catch {
             // Called from a Server Component render — proxy.ts refreshes
