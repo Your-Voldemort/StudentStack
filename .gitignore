@@ -59,3 +59,5 @@ brag-output-*
 _bmad/*
 _bmad-output/*
 STUDENTSTACK-IMPROVEMENTS.md
+supabase/.temp/cli-latest
+supabase/.temp/linked-project.json
