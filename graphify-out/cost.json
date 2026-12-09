@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "date": "2026-12-09T17:53:45.914749+00:00",
+      "input_tokens": null,
+      "output_tokens": null,
+      "files": 286,
+      "note": "Semantic agent token usage unavailable from harness"
+    }
+  ],
+  "total_input_tokens": null,
+  "total_output_tokens": null
+}

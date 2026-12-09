@@ -1,0 +1,1 @@
+{"nodes": [{"id": "agents_nextjs_local_docs", "label": "Next.js Local Documentation Rule", "file_type": "rationale", "source_file": "AGENTS.md", "source_location": "L3-L7", "rationale": "The project uses a Next.js version with breaking changes, requiring the relevant installed documentation before coding."}], "edges": [], "hyperedges": []}
