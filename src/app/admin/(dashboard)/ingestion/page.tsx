@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getPendingCandidates, getSourceStates, type PendingCandidate } from "@/lib/ingestion/queries";
+import { getPendingCandidateCards, getPendingCandidateCounts, getSourceStates, type CandidateCard as CandidateCardData } from "@/lib/ingestion/queries";
 import { sourceNames } from "@/lib/ingestion/sources";
 import { sourceHealth, type SourceHealth } from "@/lib/ingestion/source-health";
 import { getCategories, getResourcesByIds, type Category, type Resource } from "@/lib/resources";
@@ -46,31 +46,42 @@ export default async function IngestionReviewPage({
   searchParams: Promise<{ source?: string; tab?: string }>;
 }) {
   const { source, tab } = await searchParams;
-  const [{ fresh: allFresh, possibleDuplicates: allDuplicates }, states, categories] = await Promise.all([
-    getPendingCandidates(),
+  const [counts, states, categories] = await Promise.all([
+    getPendingCandidateCounts(),
     getSourceStates(),
     getCategories(),
   ]);
+  if (counts === null) return <p role="alert">Unable to load the ingestion review queue. Please try again.</p>;
   const health = sourceHealth(sourceNames(), states);
 
   const pendingBySource = new Map<string, number>();
-  for (const c of [...allFresh, ...allDuplicates]) {
-    pendingBySource.set(c.sourceName, (pendingBySource.get(c.sourceName) ?? 0) + 1);
+  let allFresh = 0;
+  let allDuplicates = 0;
+  let fresh = 0;
+  let possibleDuplicates = 0;
+  for (const c of counts) {
+    if (c.matchType !== "new" && c.matchType !== "possible_duplicate") continue;
+    pendingBySource.set(c.sourceName, (pendingBySource.get(c.sourceName) ?? 0) + c.count);
+    if (c.matchType === "new") {
+      allFresh += c.count;
+      if (!source || c.sourceName === source) fresh += c.count;
+    } else {
+      allDuplicates += c.count;
+      if (!source || c.sourceName === source) possibleDuplicates += c.count;
+    }
   }
 
-  const inSource = (c: PendingCandidate) => !source || c.sourceName === source;
-  const fresh = allFresh.filter(inSource);
-  const possibleDuplicates = allDuplicates.filter(inSource);
-
   const activeTab: "new" | "duplicates" =
-    tab === "duplicates" || (tab !== "new" && fresh.length === 0 && possibleDuplicates.length > 0)
+    tab === "duplicates" || (tab !== "new" && fresh === 0 && possibleDuplicates > 0)
       ? "duplicates"
       : "new";
 
+  const candidates = await getPendingCandidateCards(activeTab === "new" ? "new" : "possible_duplicate", source);
+  if (candidates === null) return <p role="alert">Unable to load the ingestion review queue. Please try again.</p>;
   const matched =
-    activeTab === "duplicates" && possibleDuplicates.length > 0
+    activeTab === "duplicates" && candidates.length > 0
       ? await getResourcesByIds(
-          possibleDuplicates.slice(0, PAGE_LIMIT).flatMap((c) => (c.matchedResourceId ? [c.matchedResourceId] : [])),
+          candidates.flatMap((c) => (c.matchedResourceId ? [c.matchedResourceId] : [])),
         )
       : [];
   const resourceById = new Map(matched.map((r) => [r.id, r]));
@@ -89,7 +100,7 @@ export default async function IngestionReviewPage({
   });
 
   const activeSourcesWithPending = [...pendingBySource.entries()].sort((a, b) => b[1] - a[1]);
-  const totalPending = allFresh.length + allDuplicates.length;
+  const totalPending = allFresh + allDuplicates;
   const selectedSourcePending = source ? (pendingBySource.get(source) ?? 0) : 0;
 
   return (
@@ -100,7 +111,7 @@ export default async function IngestionReviewPage({
           <p className="text-muted-foreground mt-0.5 text-sm">
             {totalPending === 0
               ? "All caught up — no pending candidates in the queue."
-              : `${allFresh.length} new, ${allDuplicates.length} possible duplicates across ${activeSourcesWithPending.length} ${activeSourcesWithPending.length === 1 ? "source" : "sources"}.`}
+              : `${allFresh} new, ${allDuplicates} possible duplicates across ${activeSourcesWithPending.length} ${activeSourcesWithPending.length === 1 ? "source" : "sources"}.`}
           </p>
         </div>
       </div>
@@ -242,7 +253,7 @@ export default async function IngestionReviewPage({
               : "text-muted-foreground hover:text-foreground border-transparent"
           }`}
         >
-          New candidates ({fresh.length})
+          New candidates ({fresh})
         </Link>
         <Link
           href={buildIngestionHref({ source, tab: "duplicates" })}
@@ -253,47 +264,47 @@ export default async function IngestionReviewPage({
               : "text-muted-foreground hover:text-foreground border-transparent"
           }`}
         >
-          Duplicates &amp; updates ({possibleDuplicates.length})
+          Duplicates &amp; updates ({possibleDuplicates})
         </Link>
       </div>
 
       {/* Active Tab Content */}
       {activeTab === "new" ? (
         <section aria-label="New candidates">
-          {fresh.length === 0 ? (
+          {candidates.length === 0 ? (
             <p className="text-muted-foreground py-6 text-sm">
               No new candidates waiting for review{source ? ` from ${source}` : ""}.
             </p>
           ) : (
             <div className="flex flex-col gap-3">
-              {fresh.slice(0, PAGE_LIMIT).map((c) => (
+              {candidates.map((c) => (
                 <CandidateCard key={c.id} candidate={c} categories={categories} />
               ))}
             </div>
           )}
-          {fresh.length > PAGE_LIMIT && (
+          {fresh > PAGE_LIMIT && (
             <p className="text-muted-foreground mt-3 text-sm">
-              Showing {PAGE_LIMIT} of {fresh.length}. Approve or reject these to see more, or filter by source above.
+              Showing {PAGE_LIMIT} of {fresh}. Approve or reject these to see more, or filter by source above.
             </p>
           )}
         </section>
       ) : (
         <section aria-label="Possible duplicates and updates">
-          {possibleDuplicates.length === 0 ? (
+          {candidates.length === 0 ? (
             <p className="text-muted-foreground py-6 text-sm">
               No duplicate or update candidates waiting for review{source ? ` from ${source}` : ""}.
             </p>
           ) : (
             <div className="flex flex-col gap-3">
-              {possibleDuplicates.slice(0, PAGE_LIMIT).map((c) => {
+              {candidates.map((c) => {
                 const existing = c.matchedResourceId ? resourceById.get(c.matchedResourceId) : undefined;
                 return <DuplicateCard key={c.id} candidate={c} existing={existing} />;
               })}
             </div>
           )}
-          {possibleDuplicates.length > PAGE_LIMIT && (
+          {possibleDuplicates > PAGE_LIMIT && (
             <p className="text-muted-foreground mt-3 text-sm">
-              Showing {PAGE_LIMIT} of {possibleDuplicates.length}.
+              Showing {PAGE_LIMIT} of {possibleDuplicates}.
             </p>
           )}
         </section>
@@ -302,7 +313,7 @@ export default async function IngestionReviewPage({
   );
 }
 
-function candidateFacts(candidate: PendingCandidate): string[] {
+function candidateFacts(candidate: CandidateCardData): string[] {
   return [
     candidate.kind && candidate.kind !== "perk" ? candidate.kind : null,
     candidate.region ? `Region: ${candidate.region}` : null,
@@ -317,7 +328,7 @@ function CandidateCard({
   candidate,
   categories,
 }: {
-  candidate: PendingCandidate;
+  candidate: CandidateCardData;
   categories: Category[];
 }) {
   const facts = candidateFacts(candidate);
@@ -411,7 +422,7 @@ function DuplicateCard({
   candidate,
   existing,
 }: {
-  candidate: PendingCandidate;
+  candidate: CandidateCardData;
   existing?: Resource;
 }) {
   const facts = candidateFacts(candidate);

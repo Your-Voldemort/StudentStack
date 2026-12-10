@@ -55,6 +55,67 @@ export async function insertCandidates(rows: CandidateRow[]): Promise<void> {
 
 export type PendingCandidate = typeof schema.ingestionCandidates.$inferSelect;
 
+const candidateCardFields = {
+  id: schema.ingestionCandidates.id,
+  sourceName: schema.ingestionCandidates.sourceName,
+  name: schema.ingestionCandidates.name,
+  tagline: schema.ingestionCandidates.tagline,
+  description: schema.ingestionCandidates.description,
+  url: schema.ingestionCandidates.url,
+  categorySlug: schema.ingestionCandidates.categorySlug,
+  region: schema.ingestionCandidates.region,
+  costType: schema.ingestionCandidates.costType,
+  kind: schema.ingestionCandidates.kind,
+  deadline: schema.ingestionCandidates.deadline,
+  opensAt: schema.ingestionCandidates.opensAt,
+  amount: schema.ingestionCandidates.amount,
+  provider: schema.ingestionCandidates.provider,
+  matchedResourceId: schema.ingestionCandidates.matchedResourceId,
+};
+
+export type CandidateCard = Pick<PendingCandidate, keyof typeof candidateCardFields>;
+
+export async function getPendingCandidateCounts(): Promise<{
+  sourceName: string;
+  matchType: PendingCandidate["matchType"];
+  count: number;
+}[] | null> {
+  if (!process.env.POSTGRES_URL) return null;
+  try {
+    const rows = await db.select({
+      sourceName: schema.ingestionCandidates.sourceName,
+      matchType: schema.ingestionCandidates.matchType,
+      count: sql<number>`count(*)`,
+    }).from(schema.ingestionCandidates)
+      .where(eq(schema.ingestionCandidates.status, "pending"))
+      .groupBy(schema.ingestionCandidates.sourceName, schema.ingestionCandidates.matchType);
+    return rows.map((row) => ({ ...row, count: Number(row.count) }));
+  } catch (error) {
+    console.warn("[StudentStack DB] getPendingCandidateCounts query failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+export async function getPendingCandidateCards(
+  matchType: PendingCandidate["matchType"],
+  source?: string,
+): Promise<CandidateCard[] | null> {
+  if (!process.env.POSTGRES_URL) return null;
+  try {
+    return await db.select(candidateCardFields).from(schema.ingestionCandidates)
+      .where(and(
+        eq(schema.ingestionCandidates.status, "pending"),
+        eq(schema.ingestionCandidates.matchType, matchType),
+        source ? eq(schema.ingestionCandidates.sourceName, source) : undefined,
+      ))
+      .orderBy(schema.ingestionCandidates.id)
+      .limit(50);
+  } catch (error) {
+    console.warn("[StudentStack DB] getPendingCandidateCards query failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 export async function getPendingCandidates(): Promise<{
   fresh: PendingCandidate[];
   possibleDuplicates: PendingCandidate[];
