@@ -271,5 +271,6 @@ export const feedback = pgTable("feedback", {
   subject: text("subject").notNull(),
   category: text("category").notNull(),
   message: text("message").notNull(),
+  status: text("status", { enum: ["inbox", "resolved", "later", "deleted"] }).notNull().default("inbox"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();

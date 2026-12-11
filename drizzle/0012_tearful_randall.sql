@@ -1,0 +1,1 @@
+ALTER TABLE "feedback" ADD COLUMN "status" text DEFAULT 'inbox' NOT NULL;
