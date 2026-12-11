@@ -47,7 +47,8 @@ StudentStack is a student-first directory for discovering free software, cloud c
 
 ### Freshness, Ingestion & Curation
 - **Automated link-health checks** — a weekly cron job (`/api/cron/link-health`) verifies static claim URLs, flips statuses between `active`, `broken`, and `expired`, rolls over recurring deadlines, and alerts admins of stale curated program dates.
-- **Automated candidate ingestion** — a twice-weekly cron job (`/api/cron/ingest-resources`) pulls new candidates from scholarship/hackathon RSS feeds, curated GitHub repositories, the GitHub Student Developer Pack, vendor student pages, and optional Apify actors into `/admin/ingestion`.
+- **GitHub lists** — `/lists` shows the last successful snapshot from the [GitHub Actions sync](#github-lists-sync). Resource changes go to `/admin/ingestion`; internship tracker counts update automatically.
+- **Automated candidate ingestion** — a twice-weekly cron job (`/api/cron/ingest-resources`) pulls new candidates from scholarship/hackathon feeds, the GitHub Student Developer Pack, vendor student pages, and optional Apify actors into `/admin/ingestion`.
 - **Role-gated admin dashboard** (`/admin`) — manage resources, review student submissions, and triage ingested candidates behind Supabase Auth (`ADMIN_EMAIL` allow-list or profile `admin` role).
 
 ---
@@ -238,6 +239,19 @@ Open [http://localhost:3000](http://localhost:3000).
 2. **`student_resources.json`** *(optional)* — processed via `scripts/student-resources.ts`, mapping perks, scholarships, fellowships, internships, mentorships, and programs while deduplicating against `offers.json`.
 3. **`src/lib/flagship-opportunities.ts`** *(committed)* — ~60 hand-verified scholarships, fellowships, internships, and open-source programs with official source links, amounts, recurrence, and structured eligibility.
 
+### GitHub lists sync
+
+[Sync GitHub lists](.github/workflows/sync-github-lists.yml) runs on a standard Linux runner at `:07`, `:22`, `:37`, and `:52` UTC. It checks the fast trackers on each run and slower sources when due. File-specific conditional requests skip unchanged downloads. Counts and opportunity changes are saved directly to Postgres; no site build, HTTP callback, or Vercel cron invocation is required.
+
+**Enable on the default branch:**
+
+1. Apply the [`0010_github_list_snapshots` migration](drizzle/0010_github_list_snapshots.sql) using your normal migration process (`pnpm db:migrate` on a migration-managed database).
+2. As database owner, run [`scripts/github-sync-role.sql`](scripts/github-sync-role.sql) once, then set a strong password for `studentstack_github_sync` (e.g. `\password studentstack_github_sync` in `psql`). This login can maintain snapshots and pending reviews, but cannot publish resources.
+3. Set the repository Actions secret **`GITHUB_SYNC_DATABASE_URL`** to that login’s pooled Postgres connection string, with TLS enabled. For a Supavisor URL, preserve the project suffix on the username (`studentstack_github_sync.<project-ref>`). GitHub supplies the read-only `GITHUB_TOKEN` for each run.
+4. Run **Actions → Sync GitHub lists → Run workflow**. Check `/lists` for timestamps and `/admin/ingestion` for proposals. Each legacy GitHub source transfers from the Vercel cron only after the runner saves its first successful snapshot. The official Pack **website** stays on the existing cron.
+
+On an upstream failure the last good count, source timestamp, and review baseline are retained. Fix a changed parser and rerun the workflow. Scheduled runs may be delayed; the source timestamp and last successful check are distinct.
+
 ### Automated Ingestion (`/api/cron/ingest-resources`)
 
 Triggered every Monday and Thursday at `04:00 UTC` (requires `Authorization: Bearer ${CRON_SECRET}`):
@@ -246,7 +260,7 @@ Triggered every Monday and Thursday at `04:00 UTC` (requires `Authorization: Bea
 |--------|----------|
 | **Scholars4Dev RSS** | International and regional scholarships with extracted deadlines |
 | **Brabble RSS** | Indian hackathons and coding competitions |
-| **GitHub Lists** (`yashisrani`, `ayush-sleeping`, `deepanshu1422`, `sdhutchins`) | Open-source programs, mentorships, internships, fellowships, and student perks |
+| **Legacy GitHub lists** | Fallback for four existing sources until their first successful Actions sync |
 | **GitHub Student Developer Pack** | Official partner offers |
 | **Vendor Watch** | Official student pages (AWS, Azure, Google Cloud, Figma, Adobe, Microsoft 365) monitored for text changes |
 | **Apify Actors** *(when `APIFY_TOKEN` is set)* | Scholarships, hackathons, Unstop listings, and Internshala internships |

@@ -2,12 +2,34 @@ import { parse as parseYaml } from "yaml";
 import { fetchText, stripHtml } from "../rss";
 import { cleanText, firstLink, parseLinkList, parseMarkdownTables } from "../markdown";
 import type { CandidateFields, IngestionSource } from "../types";
+import { isListingUrl, parseAwesomeGrants, parseHackHq } from "./github-opportunities";
 
 // GitHub-hosted resource lists (issue #83). Each source reads one file
 // from raw.githubusercontent.com and uses the GitHub Commits API for
 // change detection, so an unchanged list costs one small API call.
 
 type RepoFile = { repo: string; branch: string; path: string };
+type ReviewFile = RepoFile & { name: string; title: string; summary: string; parse(body: string): CandidateFields[] };
+
+function listSource<T>(
+  metadata: Omit<ReviewFile, "parse">,
+  readRows: (body: string) => T[],
+  mapRow: (row: T) => CandidateFields | null,
+  reviewRow = mapRow,
+): ReviewFile & IngestionSource {
+  return {
+    ...metadata,
+    version: () => latestCommitSha(metadata),
+    fetchCandidates: async () => readRows(await fetchText(rawUrl(metadata))),
+    mapToCandidate: (raw) => mapRow(raw as T),
+    parse(body) {
+      const entries = readRows(body).map(reviewRow).filter((entry): entry is CandidateFields => entry !== null);
+      if (!entries.length) throw new Error(`No recognizable listings in ${metadata.repo}/${metadata.path}`);
+      // Some lists mention the same URL in more than one section.
+      return [...new Map(entries.map((entry) => [entry.externalId, entry])).values()];
+    },
+  };
+}
 
 function rawUrl(f: RepoFile): string {
   return `https://raw.githubusercontent.com/${f.repo}/${f.branch}/${f.path}`;
@@ -50,7 +72,7 @@ const DEEPANSHU: RepoFile = { repo: "deepanshu1422/List-Of-Open-Source-Internshi
 
 export function mapProgramTableRow(row: Record<string, string>, source: string): CandidateFields | null {
   const link = firstLink(row["Name"] ?? "");
-  if (!link) return null;
+  if (!link?.text || !isListingUrl(link.url)) return null;
   const timeline = cleanText(row["Timeline"] ?? "");
   const eligibility = cleanText(row["Eligibility"] ?? "");
   const focus = cleanText(row["Tech Stack/Focus"] ?? "");
@@ -76,12 +98,15 @@ export function mapProgramTableRow(row: Record<string, string>, source: string):
   };
 }
 
-export const deepanshuPrograms: IngestionSource = {
-  name: "github:deepanshu1422-oss-programs",
-  version: () => latestCommitSha(DEEPANSHU),
-  fetchCandidates: async () => parseMarkdownTables(await fetchText(rawUrl(DEEPANSHU))).flat(),
-  mapToCandidate: (raw) => mapProgramTableRow(raw as Record<string, string>, "deepanshu1422"),
-};
+export const deepanshuPrograms = listSource(
+  { ...DEEPANSHU, name: "github:deepanshu1422-oss-programs", title: "Open-source internships and programs", summary: "Programs and coding opportunities curated by deepanshu1422." },
+  (body) => parseMarkdownTables(body).flat(),
+  (row) => mapProgramTableRow(row, "deepanshu1422"),
+  (row) => {
+    // No declared license: retain structured program facts, not upstream copy.
+    return mapProgramTableRow({ Name: row.Name, Stipend: row.Stipend, Type: row.Type }, "deepanshu1422");
+  },
+);
 
 // --- ayush-sleeping/Every-Open-Source-Programs: month-by-month tables with
 // approximate registration and deadline months. Month badge rows have no
@@ -91,7 +116,7 @@ const AYUSH: RepoFile = { repo: "ayush-sleeping/Every-Open-Source-Programs", bra
 
 export function mapMonthlyTableRow(row: Record<string, string>): CandidateFields | null {
   const link = firstLink(row["Name"] ?? "");
-  if (!link) return null;
+  if (!link?.text || !isListingUrl(link.url)) return null;
   const type = cleanText(row["Type"] ?? "");
   const timeline = cleanText(row["Timeline"] ?? "");
   // Cells like "Before the deadline" or "-----" carry no date; keep only
@@ -121,15 +146,11 @@ export function mapMonthlyTableRow(row: Record<string, string>): CandidateFields
   };
 }
 
-export const ayushPrograms: IngestionSource = {
-  name: "github:ayush-sleeping-oss-programs",
-  version: () => latestCommitSha(AYUSH),
-  fetchCandidates: async () =>
-    parseMarkdownTables(await fetchText(rawUrl(AYUSH)))
-      .flat()
-      .filter((row) => "Deadline (Approx.)" in row),
-  mapToCandidate: (raw) => mapMonthlyTableRow(raw as Record<string, string>),
-};
+export const ayushPrograms = listSource(
+  { ...AYUSH, name: "github:ayush-sleeping-oss-programs", title: "Open-source program calendar", summary: "Month-by-month program listings curated by ayush-sleeping." },
+  (body) => parseMarkdownTables(body).flat().filter((row) => "Deadline (Approx.)" in row),
+  mapMonthlyTableRow,
+);
 
 // --- yashisrani/List-of-OpenSource-Programs: structured YAML with org,
 // timeline, stipend range, and eligibility.
@@ -157,7 +178,11 @@ function formatStipend(s: YamlProgram["stipend"]): string | null {
 }
 
 export function mapYamlProgram(p: YamlProgram): CandidateFields | null {
-  if (!p?.name || !p.url) return null;
+  if (typeof p?.name !== "string" || !p.name.trim() || !isListingUrl(p.url)) return null;
+  if ([p.org, p.timeline, p.eligibility, p.stipend?.currency, p.stipend?.note].some((s) => s != null && typeof s !== "string")) return null;
+  if (p.tags != null && !Array.isArray(p.tags)) return null;
+  if (p.stipend != null && (typeof p.stipend !== "object" || Array.isArray(p.stipend)
+    || [p.stipend.min, p.stipend.max].some((n) => n != null && !Number.isFinite(n)))) return null;
   const amount = formatStipend(p.stipend);
   const description = [
     p.org ? `Open-source program run by ${p.org}.` : "Open-source program.",
@@ -183,15 +208,14 @@ export function mapYamlProgram(p: YamlProgram): CandidateFields | null {
   };
 }
 
-export const yashisraniPrograms: IngestionSource = {
-  name: "github:yashisrani-oss-programs",
-  version: () => latestCommitSha(YASH),
-  fetchCandidates: async () => {
-    const data = parseYaml(await fetchText(rawUrl(YASH)));
+export const yashisraniPrograms = listSource(
+  { ...YASH, name: "github:yashisrani-oss-programs", title: "Open-source programs and fellowships", summary: "Structured program, organizer, and stipend data curated by yashisrani." },
+  (body): YamlProgram[] => {
+    const data = parseYaml(body);
     return Array.isArray(data) ? data : [];
   },
-  mapToCandidate: (raw) => mapYamlProgram(raw as YamlProgram),
-};
+  mapYamlProgram,
+);
 
 // --- sdhutchins/awesome-edu-perks: US-focused perks as "### [Name](url)"
 // entries grouped under "## Category" headings.
@@ -207,25 +231,43 @@ const EDU_SECTION_CATEGORY: [RegExp, string][] = [
   [/education|learning/i, "learning-and-education"],
 ];
 
-export const eduPerks: IngestionSource = {
-  name: "github:awesome-edu-perks",
-  version: () => latestCommitSha(EDU_PERKS),
-  fetchCandidates: async () => parseLinkList(await fetchText(rawUrl(EDU_PERKS))).filter((l) => l.note),
-  mapToCandidate(raw): CandidateFields | null {
-    const item = raw as ReturnType<typeof parseLinkList>[number];
-    const category = EDU_SECTION_CATEGORY.find(([re]) => re.test(item.section ?? ""))?.[1] ?? "productivity";
-    return {
-      externalId: `awesome-edu-perks:${item.url}`,
-      name: item.text,
-      description: item.note,
-      url: item.url,
-      categorySlug: category,
-      tags: ["US"],
-      region: "Global",
-      kind: "perk",
-    };
+function mapEduPerk(item: ReturnType<typeof parseLinkList>[number]): CandidateFields | null {
+  if (!item?.text || !item.note || !isListingUrl(item.url)) return null;
+  const category = EDU_SECTION_CATEGORY.find(([re]) => re.test(item.section ?? ""))?.[1] ?? "productivity";
+  return {
+    externalId: `awesome-edu-perks:${item.url}`,
+    name: item.text, description: item.note, url: item.url, categorySlug: category,
+    tags: ["US"], region: "Global", kind: "perk",
+  };
+}
+
+export const eduPerks = listSource(
+  { ...EDU_PERKS, name: "github:awesome-edu-perks", title: "Student perks in the US", summary: "Student discounts and education offers curated by sdhutchins." },
+  (body) => parseLinkList(body).filter((l) => l.note),
+  mapEduPerk,
+  (item) => {
+    const entry = mapEduPerk(item);
+    if (!entry || /references/i.test(item.section ?? "")) return null;
+    // No declared license. Extract price/discount facts without persisting the note.
+    const figures = item.note.match(/\$\d[\d,.]*(?:\/(?:month|year|mo|yr))?|\d+(?:\.\d+)?%/gi);
+    entry.description = `US student offer listed by Awesome Edu Perks.${figures ? ` Listed figures: ${figures.join(", ")}.` : ""}`;
+    return entry;
   },
-};
+);
+
+export const reviewFiles: ReviewFile[] = [
+  deepanshuPrograms, ayushPrograms, yashisraniPrograms, eduPerks,
+  {
+    name: "github:hackhq", repo: "Hack-HQ/hackhq", branch: "main", path: "README.md",
+    title: "HackHQ hackathons", summary: "Upcoming hackathons and application links from HackHQ.",
+    parse: parseHackHq,
+  },
+  {
+    name: "github:awesome-grants", repo: "yueyueL/awesome-grants", branch: "main", path: "data/grants.json",
+    title: "Student research grants", summary: "Curated grants and fellowships that list students among their eligible audiences.",
+    parse: parseAwesomeGrants,
+  },
+];
 
 // --- GitHub Student Developer Pack partner page. Each partner card has an
 // anchor id, an "About" line, and one or more offers.

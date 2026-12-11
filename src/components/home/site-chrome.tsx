@@ -51,6 +51,9 @@ export function SiteHeader({}: { total?: number } = {}) {
             <Link href="/deadlines" className={styles.navLink}>
               Deadlines
             </Link>
+            <Link href="/lists" className={styles.navLink}>
+              GitHub lists
+            </Link>
             <Link href="/compare" className={styles.navLink}>
               Compare
             </Link>
@@ -97,6 +100,13 @@ export function SiteHeader({}: { total?: number } = {}) {
             onClick={() => setMenuOpen(false)}
           >
             Deadlines
+          </Link>
+          <Link
+            href="/lists"
+            className={styles.mobileMenuLink}
+            onClick={() => setMenuOpen(false)}
+          >
+            GitHub lists
           </Link>
           <Link
             href="/compare"
@@ -153,6 +163,9 @@ export function SiteFooter() {
           </Link>
           <Link href="/deadlines" className={styles.navLink}>
             Deadlines
+          </Link>
+          <Link href="/lists" className={styles.navLink}>
+            GitHub lists
           </Link>
           <Link href="/compare" className={styles.navLink}>
             Compare

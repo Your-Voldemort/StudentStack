@@ -4,7 +4,7 @@ import { urlMatchKey } from "@/lib/submissions";
 import type { CandidateFields } from "./types";
 
 export type MatchResult =
-  | { kind: "duplicate" }
+  | { kind: "duplicate"; matchedResourceId: number }
   | { kind: "possible_duplicate"; matchedResourceId: number }
   | { kind: "new" };
 
@@ -51,16 +51,17 @@ function normalizeName(name: string): string {
 // normalization (protocol, www, case, fragment, trailing slash), or the
 // name is identical on the same site. Possible duplicate (queued next to
 // the match) on a fuzzy name hit or a shared, offer-specific host.
-export function classifyMatch(candidate: CandidateFields, existingResources: Resource[]): MatchResult {
+export function classifyMatch(candidate: CandidateFields, existingResources: Pick<Resource, "id" | "name" | "url">[]): MatchResult {
   const candidateHost = hostOf(candidate.url);
   if (candidate.url) {
     const key = urlMatchKey(candidate.url);
-    if (existingResources.some((r) => r.url && urlMatchKey(r.url) === key)) return { kind: "duplicate" };
+    const sameUrl = existingResources.find((r) => r.url && urlMatchKey(r.url) === key);
+    if (sameUrl) return { kind: "duplicate", matchedResourceId: sameUrl.id };
   }
 
   const name = normalizeName(candidate.name);
   const sameName = existingResources.find((r) => normalizeName(r.name) === name);
-  if (sameName && candidateHost && hostOf(sameName.url) === candidateHost) return { kind: "duplicate" };
+  if (sameName && candidateHost && hostOf(sameName.url) === candidateHost) return { kind: "duplicate", matchedResourceId: sameName.id };
   if (sameName) return { kind: "possible_duplicate", matchedResourceId: sameName.id };
 
   const fuse = new Fuse(existingResources, { keys: ["name"], threshold: FUZZY_THRESHOLD });

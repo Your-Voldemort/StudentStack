@@ -37,6 +37,7 @@ export function buildLlmsTxt({
     "",
     `- [Directory](${origin}/directory): search and filter every listing.`,
     `- [Deadlines](${origin}/deadlines): opportunities by closing date.`,
+    `- [GitHub lists](${origin}/lists): community-maintained internship trackers and resource lists. Each source sets its own reuse terms.`,
     `- [Resource pages](${origin}/r/github-copilot): one page per listing at /r/{slug}.`,
     ...presets.map((p) => `- [${p.title}](${origin}/${p.slug})`),
     ...comparisons.map((c) => `- [${c.name}](${origin}/compare/${c.slug})`),

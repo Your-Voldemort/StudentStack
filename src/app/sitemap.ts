@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/`, lastModified: now },
     { url: `${siteUrl}/directory`, lastModified: now },
     { url: `${siteUrl}/deadlines`, lastModified: now },
+    { url: `${siteUrl}/lists` },
     ...PRESETS.map((p) => ({
       url: `${siteUrl}/${p.slug}`,
       lastModified: now,

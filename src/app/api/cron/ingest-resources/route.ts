@@ -5,8 +5,7 @@ import {
   getExistingCandidateKeys,
   getPendingCandidateUrlKeys,
   getSourceStates,
-  insertCandidates,
-  saveSourceRuns,
+  saveCronIngestion,
 } from "@/lib/ingestion/queries";
 
 export const maxDuration = 270;
@@ -24,13 +23,12 @@ export async function GET(request: Request) {
     getPendingCandidateUrlKeys(),
   ]);
   const previousVersions = new Map(states.map((s) => [s.name, s.lastVersion]));
-  const { toInsert, summary } = await runIngestion(getSources(), resources, alreadySeenKeys, {
+  const sources = getSources().filter((source) => !previousVersions.get(source.name)?.startsWith("actions:"));
+  const { toInsert, summary } = await runIngestion(sources, resources, alreadySeenKeys, {
     previousVersions,
     pendingUrlKeys,
   });
-  await insertCandidates(toInsert);
-  await saveSourceRuns(summary);
-
-  console.log("ingestion run:", summary);
-  return Response.json({ sources: summary, queued: toInsert.length });
+  const result = await saveCronIngestion(toInsert, summary);
+  console.log("ingestion run:", result.sources);
+  return Response.json(result);
 }

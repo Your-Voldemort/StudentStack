@@ -26,9 +26,11 @@ export async function getPendingCandidateUrlKeys(): Promise<Set<string>> {
   return new Set(rows.flatMap((r) => (r.url ? [urlMatchKey(r.url)] : [])));
 }
 
-export async function insertCandidates(rows: CandidateRow[]): Promise<void> {
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function insertCandidates(rows: CandidateRow[], connection: typeof db | Transaction = db): Promise<void> {
   if (!rows.length) return;
-  await db.insert(schema.ingestionCandidates).values(
+  await connection.insert(schema.ingestionCandidates).values(
     rows.map((r) => ({
       sourceName: r.sourceName,
       externalId: r.externalId ?? null,
@@ -175,7 +177,7 @@ export async function getSourceStates(): Promise<SourceState[]> {
   }
 }
 
-export async function saveSourceRuns(summary: SourceRunSummary[], now: Date = new Date()): Promise<void> {
+export async function saveSourceRuns(summary: SourceRunSummary[], now = new Date(), connection: typeof db | Transaction = db): Promise<void> {
   for (const run of summary) {
     const status = run.error ? "error" : run.unchanged ? "unchanged" : "ok";
     const fields = {
@@ -187,11 +189,34 @@ export async function saveSourceRuns(summary: SourceRunSummary[], now: Date = ne
       // Keep the old fingerprint when a run fails, so the next run retries.
       ...(run.error ? {} : { lastVersion: run.version ?? null, lastSuccessAt: now }),
     };
-    await db
+    await connection
       .insert(schema.ingestionSources)
       .values({ name: run.sourceName, ...fields })
       .onConflictDoUpdate({ target: schema.ingestionSources.name, set: fields });
   }
+}
+
+// Coordinate the old twice-weekly cron with the Actions worker during rollout.
+// Network I/O stays outside the lock; queued rows and the ownership checkpoint commit together.
+export async function lockIngestionSource(tx: Transaction, name: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`);
+}
+
+export async function saveCronIngestion(rows: CandidateRow[], runs: SourceRunSummary[]) {
+  return db.transaction(async (tx) => {
+    const transferred = new Set<string>();
+    for (const run of runs.filter((r) => r.sourceName.startsWith("github:"))) {
+      await lockIngestionSource(tx, run.sourceName);
+      const [state] = await tx.select({ version: schema.ingestionSources.lastVersion })
+        .from(schema.ingestionSources).where(eq(schema.ingestionSources.name, run.sourceName));
+      if (state?.version?.startsWith("actions:")) transferred.add(run.sourceName);
+    }
+    const saved = rows.filter((r) => !transferred.has(r.sourceName));
+    const sources = runs.filter((r) => !transferred.has(r.sourceName));
+    await insertCandidates(saved, tx);
+    await saveSourceRuns(sources, new Date(), tx);
+    return { sources, queued: saved.length };
+  });
 }
 
 export async function rejectPendingFromSource(sourceName: string): Promise<number> {

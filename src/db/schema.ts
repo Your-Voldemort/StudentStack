@@ -15,6 +15,7 @@ import {
   jsonb,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { CandidateFields } from "../lib/ingestion/types";
 
 // Structured eligibility for opportunities (issue #78). Every field is
 // optional: an unset field means the opportunity is open on that axis.
@@ -249,4 +250,15 @@ export const ingestionSources = pgTable("ingestion_sources", {
   lastFetched: integer("last_fetched").notNull().default(0),
   lastQueued: integer("last_queued").notNull().default(0),
   lastSuccessAt: timestamp("last_success_at"),
+}).enableRLS();
+
+// The last successful file revision. A failed fetch or parser never replaces it.
+export const githubListSnapshots = pgTable("github_list_snapshots", {
+  name: text("name").primaryKey(),
+  sha: text("sha").notNull(),
+  etag: text("etag"),
+  sourceUpdatedAt: timestamp("source_updated_at", { withTimezone: true }).notNull(),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull(),
+  listingCount: integer("listing_count"),
+  entries: jsonb("entries").$type<Record<string, CandidateFields>>(),
 }).enableRLS();

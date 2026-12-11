@@ -71,6 +71,13 @@
       "when": 1792630154916,
       "tag": "0009_review_votes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796934544597,
+      "tag": "0010_github_list_snapshots",
+      "breakpoints": true
     }
   ]
 }

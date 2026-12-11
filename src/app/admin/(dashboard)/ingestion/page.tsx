@@ -434,7 +434,7 @@ function DuplicateCard({
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
-              {isWatchUpdate ? "Detected page change" : "Incoming duplicate"}
+              {isWatchUpdate ? "Detected page change" : candidate.sourceName.startsWith("github:") ? "Upstream listing to review" : "Incoming duplicate"}
             </span>
             <span className="border-line text-muted-foreground rounded border px-1.5 py-0.5 font-mono text-xs">
               {candidate.sourceName}

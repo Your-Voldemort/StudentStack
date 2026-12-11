@@ -114,8 +114,8 @@
 }
 .capsule {
   pointer-events: auto;
-  width: min(calc(100% - 32px), 840px);
-  max-width: 840px;
+  width: min(calc(100% - 32px), 940px);
+  max-width: 940px;
   border-radius: 999px;
   padding: 6px 14px 6px 22px;
   padding-inline: 22px 14px;
@@ -158,7 +158,7 @@
 .capsule .liquidSheen {
   opacity: 1;
 }
-@media (max-width: 768px) {
+@media (max-width: 920px) {
   .capsule {
     width: min(calc(100% - 20px), 440px);
     max-width: 440px;
@@ -202,7 +202,7 @@
   align-items: center;
   gap: 2px;
 }
-@media (max-width: 768px) {
+@media (max-width: 920px) {
   .desktopLinks {
     display: none;
   }
@@ -219,7 +219,7 @@
   color: var(--ink);
   cursor: pointer;
 }
-@media (max-width: 768px) {
+@media (max-width: 920px) {
   .mobileMenuBtn {
     display: inline-flex;
   }
