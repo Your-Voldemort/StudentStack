@@ -18,6 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="flex items-center gap-4 text-sm" data-has-theme-toggle>
           <span className="text-muted-foreground">{email}</span>
           <Link href="/admin/ingestion">Ingestion</Link>
+          <Link href="/admin/feedback">Feedback</Link>
           <Link href="/directory">View site</Link>
           <ThemeToggle />
         </div>

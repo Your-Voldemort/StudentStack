@@ -262,3 +262,14 @@ export const githubListSnapshots = pgTable("github_list_snapshots", {
   listingCount: integer("listing_count"),
   entries: jsonb("entries").$type<Record<string, CandidateFields>>(),
 }).enableRLS();
+
+export const feedback = pgTable("feedback", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  subject: text("subject").notNull(),
+  category: text("category").notNull(),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();

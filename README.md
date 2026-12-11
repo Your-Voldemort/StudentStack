@@ -27,6 +27,12 @@ StudentStack is a student-first directory for discovering free software, cloud c
 
 ## Features
 
+### Feedback inbox
+
+Visitors can send feedback without signing in. Messages are stored privately in Postgres and available to authorized admins at `/admin/feedback`; they never enter the public resource submission queue. Run the database migrations before enabling the feature.
+
+For optional notifications, configure `GMAIL_SENDER`, `GMAIL_APP_PASSWORD` (a Google app password), and `FEEDBACK_RECIPIENT` as server-side environment variables in the deployment. Never commit credentials or expose them as `NEXT_PUBLIC_` variables. Gmail receives the message and contact details. Notification delivery is best effort, with no automatic retry; failures and missing configuration are logged without message contents. Saving to the inbox succeeds independently of email. Public rate limiting is per instance, not distributed.
+
 ### Discovery & Filtering
 - **Typo-tolerant search** powered by [Fuse.js](https://www.fusejs.io/) across resource names, offers, descriptions, and tags.
 - **Composable URL-synced filters** for category, opportunity kind, region (`IN` / `Global`), cost type, verification method, credit card requirement, duration, and tags.

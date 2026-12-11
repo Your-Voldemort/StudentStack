@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LogoMark } from "@/components/ui/logo";
 import { Menu, X } from "lucide-react";
+import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
 import styles from "./brand.module.css";
 
 export function SiteHeader({}: { total?: number } = {}) {
@@ -66,6 +67,7 @@ export function SiteHeader({}: { total?: number } = {}) {
             <a href="#passes-title" className={styles.navLink}>
               FAQs
             </a>
+            <FeedbackDialog className={`${styles.navLink} ${styles.feedbackLink}`} />
           </div>
           <Link href="/submit" className={styles.pillLink}>
             Add a perk
@@ -143,6 +145,7 @@ export function SiteHeader({}: { total?: number } = {}) {
           >
             Add a perk
           </Link>
+          <FeedbackDialog className={`${styles.mobileMenuLink} ${styles.feedbackLink}`} />
         </div>
       )}
     </header>
