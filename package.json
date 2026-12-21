@@ -48,7 +48,7 @@
     "yaml": "^2.8.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
@@ -62,7 +62,7 @@
     "dotenv-cli": "^11.0.0",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
-    "eslint-config-next": "^16.5.0",
+    "eslint-config-next": "^16.5.3",
     "jsdom": "^25.0.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
