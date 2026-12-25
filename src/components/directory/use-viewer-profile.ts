@@ -74,9 +74,10 @@ export function useViewerProfile() {
     if (!next) {
       setEligibleOnlyState(false);
       writeLocal(ELIGIBLE_ONLY_KEY, null);
-    } else if (signedIn.current) {
-      void syncEligibility(next).catch(() => {});
+      // "For you" was using the same field and year.
+      setSignals(null);
     }
+    if (signedIn.current) void syncEligibility(next).catch(() => {});
   }, []);
 
   const setEligibleOnly = useCallback((on: boolean) => {

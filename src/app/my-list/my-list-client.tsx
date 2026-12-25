@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useOptimistic, useTransition } from "react";
 import { StatusPills } from "@/components/bookmarks/status-pills";
+import type { CheckoutConstraints, DeadlineDetails } from "@/db/schema";
+import { formatDeadline, hasDeadline } from "@/lib/deadlines";
+import { checkoutSummary } from "@/lib/checkout-constraints";
 import { BOOKMARK_STATUSES, BOOKMARK_STATUS_LABELS, type BookmarkStatus } from "@/lib/bookmark-status";
 import styles from "@/components/home/brand.module.css";
 import { removeBookmark, saveBookmark } from "./actions";
@@ -15,14 +18,14 @@ export type MyListItem = {
   url: string | null;
   hasStaticClaimUrl: boolean;
   deadline: number | null;
+  deadlineDetails?: DeadlineDetails | null;
+  checkoutConstraints?: CheckoutConstraints | null;
   resourceStatus: "active" | "expired" | "broken";
   status: BookmarkStatus;
   savedAt: number;
 };
 
 type Change = { resourceId: number; status: BookmarkStatus | null };
-
-const deadlineFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 // Saved resources grouped by tracker status (issue #33). Status changes and
 // removals apply optimistically; the Server Action revalidates /my-list so
@@ -74,7 +77,7 @@ export function MyListClient({ items }: { items: MyListItem[] }) {
                     </Link>
                     {item.tagline && <p className="text-sm text-muted-foreground">{item.tagline}</p>}
                     <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      {item.deadline && <span>Deadline {deadlineFormat.format(item.deadline)}</span>}
+                      {hasDeadline(item) && <span>Deadline {formatDeadline(item)}</span>}
                       {item.resourceStatus !== "active" && <span>Offer {item.resourceStatus}</span>}
                       {item.hasStaticClaimUrl && item.url && (
                         <a href={item.url} target="_blank" rel="noopener noreferrer" className="underline">
@@ -82,6 +85,14 @@ export function MyListClient({ items }: { items: MyListItem[] }) {
                         </a>
                       )}
                     </p>
+                    {checkoutSummary(item.checkoutConstraints) && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Checkout: {checkoutSummary(item.checkoutConstraints)}{" "}
+                        <Link href={`/r/${item.slug}#checkout`} className="underline">
+                          Source and date<span className="sr-only"> for {item.name}</span>
+                        </Link>
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <StatusPills name={item.name} value={item.status} onChange={(next) => change(item.resourceId, next)} />

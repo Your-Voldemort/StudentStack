@@ -7,6 +7,7 @@ import type { Resource } from "@/lib/resources";
 import {
   CLOSING_SOON_DAYS,
   formatDeadline,
+  hasDeadline,
   isClosingSoon,
   relativeDeadline,
   urgencyTier,
@@ -39,17 +40,18 @@ function DeadlineCard({
   showRecurrence?: boolean;
 }) {
   const router = useRouter();
-  const closingSoon = resource.deadline !== null && isClosingSoon(resource.deadline, nowMs);
-  const tier = resource.deadline !== null ? urgencyTier(resource.deadline, nowMs) : "upcoming";
+  const dated = hasDeadline(resource) ? resource : null;
+  const closingSoon = dated !== null && isClosingSoon(dated, nowMs);
+  const tier = dated ? urgencyTier(dated, nowMs) : "upcoming";
   const badge = URGENCY_BADGE[tier];
 
   return (
     <div className={`${styles.cardWrap} ${URGENCY_CLASS[tier]}`}>
-      {resource.deadline !== null && (
+      {dated && (
         <p className={closingSoon ? styles.closingLine : styles.deadlineLine}>
           {badge && <span className={styles.closingBadge}>{badge}</span>}
           <span>
-            Deadline {formatDeadline(resource.deadline)} · {relativeDeadline(resource.deadline, nowMs)}
+            Deadline {formatDeadline(dated)} · {relativeDeadline(dated, nowMs)}
           </span>
           {showRecurrence && resource.recurrence && (
             <span className={styles.recurrenceBadge}>Opens again ~{resource.recurrence}</span>

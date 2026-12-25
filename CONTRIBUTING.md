@@ -89,6 +89,150 @@ resource slug. Resources without an entry show no section.
 
 In the PR, list the sources and the date you checked for each guide.
 
+### Verification facts
+
+`resources.verification_details` holds what a provider's own page says about verifying as a
+student. Admins edit it under "Verification facts" on the resource form, and it shows on
+`/r/[slug]` and in the API as `verificationDetails`. The rules are in
+`src/lib/verification-details.ts`.
+
+- **Use the official page only.** Record its URL and the day you checked it. Never copy facts
+  from another provider, a forum, or the older `verificationNeeded` field, whose `none` value
+  only means that no requirement was found.
+- **Unknown is not "none".** Leave anything the page doesn't say blank. Use "Source says no
+  verification is required" only when it says exactly that.
+- **Email domains** belong to that one provider. `.edu` means any address ending that way;
+  `example.edu` means only that domain.
+- **Clear** the facts by setting the status to "Not reviewed".
+- **Seeding** adds the facts in `PILOT_VERIFICATION` to newly created rows only. It never
+  changes them on a row that exists, so enter those in `/admin`.
+- **Never collect** students' email addresses, IDs, or documents.
+
+**Matching.** `src/lib/eligibility.ts` compares these facts with the student's profile, so a wrong
+fact hides or shows offers. An accepted domain list is per offer: `.ac.uk` on one offer says
+nothing about another, and country or a familiar ending is never used as a guess. If the facts
+don't settle it, the offer stays visible as "Can't check". Offers nobody has reviewed, and profiles
+saved before these questions existed (no `version: 2`), still match on `verificationNeeded`.
+Profiles store the email domain only, never the address, and a match never means the provider will
+approve the student.
+
+**Deploy:** apply migration `0014` before the new code. Every resource query reads the new
+column, so without it the site falls back to sample data. Existing rows start as not reviewed.
+**Roll back:** deploy the old code first; it ignores the column. Only then, if you need to,
+export the column and run `ALTER TABLE "resources" DROP COLUMN "verification_details";`. Dropping
+it deletes the facts admins entered.
+
+### Checkout requirements
+
+`resources.checkout_constraints` holds what a provider's own page says about the account or store
+region, or the currency, needed to pay. Admins edit it under "Checkout requirements" on the resource
+form. It shows on `/r/[slug]`, in "My list", and in the API as `checkoutConstraints`. The rules are
+in `src/lib/checkout-constraints.ts`.
+
+- **Not availability.** `regions`, `regionLocked` and `eligibility.countries` say where an offer is
+  open. Never fill one in from the other. Checkout facts never hide an offer; a student whose profile
+  country differs only sees a "Can't check" line.
+- **Official page only,** with its URL and the day you checked it, separately for region and currency.
+  A price shown in one currency is not a rule that you must pay in it.
+- **Blank means not reviewed.** Set a part to "Not reviewed" to clear it.
+- **Never** suggest changing an account's region or getting around a provider's rules in a note.
+- **Seeding** adds `PILOT_CHECKOUT` to newly created rows only and never changes an existing one.
+
+**Deploy:** apply migration `0015` before the new code, for the same reason as `0014` above.
+**Roll back:** deploy the old code first, then, if you need to, export the column and run
+`ALTER TABLE "resources" DROP COLUMN "checkout_constraints";`.
+
+### Application fees and reports
+
+**Fees.** `resources.application_fee` holds what a provider's own page says about paying to apply.
+Admins edit it under "Application fee" on the resource form; the rules are in
+`src/lib/application-fee.ts`. Use the official page only. "Not reviewed" is never shown as free to
+apply. Seeding adds `PILOT_FEES` to newly created rows only. The answer contributors give on
+`/submit` is a hint for reviewers and is never published.
+
+**Reports.** Students report a problem from a card or `/r/[slug]`, and admins review it on
+`/admin/reports`.
+
+- One open row per resource and problem type in `resource_reports`. Repeats raise its count and keep
+  up to five different notes, so a burst can't fill the queue.
+- Three or more reports only move an item up the list ("Review first"). Nothing is hidden, labelled,
+  or published automatically, and a fee alone is not evidence of fraud.
+- An admin dismisses the report, confirms it, opens the listing for editing, or hides the listing with
+  a reason. Closed reports record who decided what, when, and why.
+- A hidden listing has `approved = false` and a `hidden_reason`. Restore it from `/admin/reports`.
+- Never show notes, counts, or accusations on a public page or in the API.
+- Reports sent before this change are still in the `/admin` queue as unapproved resources. They can
+  only be dismissed there.
+
+**Deploy:** apply migration `0016` before the new code, for the same reason as `0014` above.
+**Roll back:** restore every hidden listing first. The old code would show them as new submissions, and
+its "Reject" button deletes. Then deploy the old code. Export the data before dropping
+`resource_reports` or the `application_fee`, `submitter_fee_answer`, `hidden_reason` and
+`hidden_at` columns.
+
+### Deadline dates and times
+
+`resources.deadline` is a timestamp, but its clock time is real only when
+`resources.deadline_details` says so. The rules are in `src/lib/deadlines.ts`; use its helpers rather
+than formatting or comparing `deadline` yourself.
+
+| Precision | When | Shown as | Closes |
+| --- | --- | --- | --- |
+| `time` | The source gives a time and zone | Date, time and zone; a timed calendar event | At that instant |
+| `date` | The source gives a date only | Date; an all-day event | When the date has ended everywhere: 12:00 UTC the next day |
+| none (`NULL`) | Nobody has checked, including every older row | Same as `date`, marked "not confirmed" | Same as `date` |
+
+- **Adding a time:** on the resource form, enter the date, time and zone exactly as the official page
+  writes them, with its URL and the day you checked. Never work a time out from the stored timestamp.
+- **Time zones:** use a region (`America/New_York`), which handles daylight saving, or an offset if the
+  source gives one. EST and IST are refused because they mean several things. "Anywhere on Earth" is
+  `-12:00`.
+- **Curated programs:** set `deadlinePrecision` next to `deadline` in
+  `src/lib/flagship-opportunities.ts`. Remove it when you change the date without checking the time.
+- **Seeding** keeps details an admin confirmed for the same date, and drops them when a new cycle's
+  date arrives. Imported candidates never get a time automatically.
+- **Weekly email:** lists open deadlines from today (UTC) to seven days ahead.
+
+**Deploy:** apply migration `0017` before the new code, for the same reason as `0014` above. It only
+adds a column, so every existing deadline keeps its date and starts as not confirmed.
+**Roll back:** deploy the old code first; it ignores the column. Export it before running
+`ALTER TABLE "resources" DROP COLUMN "deadline_details";`.
+
+### Deadline watch
+
+Twice a week, the `/api/cron/ingest-resources` job also reads the official pages in
+`src/lib/deadline-watch/watchlist.ts` and compares each deadline sentence with the last good one. A
+change waits on `/admin/deadline-watch`. **It never edits a date, status, feed or file by itself.**
+It shares the ingestion schedule (Mondays and Thursdays, 04:00 UTC) because hosting plans limit how
+many cron jobs a project can have.
+
+**Adding a page.** Only add a provider's own public page for a program we already list. Open it and
+check that it states one full date, with the year, after a fixed label. Copy that label exactly.
+Leave out pages with no year, several rounds under one label, a sign-in, a PDF, or a date that only
+appears with JavaScript. Never add a link that someone submitted.
+
+**What a check does**
+
+| Result | Meaning | Last good text |
+| --- | --- | --- |
+| Baseline | First successful read, or a new address in the list | Saved. No alert |
+| Unchanged | Same sentence, ignoring case and spacing | Kept |
+| Changed | A different sentence with one full date | Replaced in the same step that queues the change |
+| Inconclusive | Blocked, failed, or not exactly one full date | Kept, and tried again next run |
+
+If saving fails, nothing is stored and the next run finds the change again. Overlapping runs take
+turns, and the same text is never queued twice.
+
+**Reviewing.** Open the official page and compare it yourself; the quoted text is evidence, not an
+instruction. If the date is right, edit the listing and enter a time only with its zone. For a curated
+program, also update `deadline`, `deadlinePrecision` and `verifiedOn` in
+`src/lib/flagship-opportunities.ts`. Then mark the item as reviewed. Dismiss it if nothing needs to
+change. If a page stays inconclusive, fix its label or remove it from the list.
+
+**Deploy:** apply migration `0018` before the new code. It adds two tables and changes no existing one.
+**Roll back:** deploy the old code, then drop `deadline_observations` and `deadline_watch_sources` if
+you no longer need the review history.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 
@@ -96,6 +240,25 @@ For schema changes, `pnpm db:generate` creates migration files under `drizzle/`.
 Review those files before using `pnpm db:migrate` to apply them to your development
 database. `pnpm db:check` checks generated migration consistency; it is not a
 database connectivity test. `pnpm db:studio` opens the database browser.
+
+### Submission limits and batch review
+
+Two separate limits apply to `/submit`: five offers waiting for review, and 10 attempts per
+account in 60 minutes (`src/lib/submission-limit.ts`).
+
+- **What counts:** a send that passes the form's own checks. Typos don't use an attempt. All
+  10 can be used at once, and the count starts over 60 minutes after the first.
+- **Storage:** one row per account in `submission_attempts`, overwritten in place and updated
+  in a single statement, so parallel requests share one count. Apply the migration before
+  deploying the code.
+- **If the database fails:** the submission is refused with a "try again" message.
+- **No IP limit:** the app can't tell whether forwarding headers come from a trusted proxy on
+  every host, so it doesn't use them. Submitting needs an account, and IP addresses are not stored.
+
+`/admin/submissions` groups waiting submissions by domain. `www.example.com` counts as
+`example.com`; any other subdomain is separate. An admin previews up to 25, picks which to
+reject, and confirms. Approved offers, reports, and anything sent after the preview are never
+touched. The counts are context for the reviewer, not a verdict.
 
 ## Verify a change
 

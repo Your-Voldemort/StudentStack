@@ -151,6 +151,17 @@ describe("with a database", () => {
     expect(fakeDb.methods(0)).toEqual(["select", "from", "innerJoin", "where"]);
   });
 
+  it("selects the verification facts and keeps a legacy row unreviewed", async () => {
+    fakeDb.queue([row({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null })]);
+    const [legacy] = await getAllResources();
+    expect(legacy).toMatchObject({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null });
+    const columns = fakeDb.call(0, "select")!.args[0];
+    expect(columns).toHaveProperty("checkoutConstraints");
+    expect(columns).toHaveProperty("applicationFee");
+    for (const secret of ["submitterFeeAnswer", "hiddenReason", "submittedBy"]) expect(columns).not.toHaveProperty(secret);
+    expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("verificationDetails");
+  });
+
   it("paginates with a count query and an offset", async () => {
     fakeDb.queue([{ count: "42" }], [row()]);
     const page = await getResourcesPaginated(3, 10, {

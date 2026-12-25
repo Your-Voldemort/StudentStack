@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { db, schema } from "@/db";
 import { countPendingByUser, getCategories, isUrlListed } from "@/lib/resources";
 import { slugify, validateSubmission, type SubmissionErrors } from "@/lib/submissions";
+import { SUBMISSION_ATTEMPTS, SUBMISSION_WINDOW_MINUTES, takeSubmissionAttempt } from "@/lib/submission-limit";
 import { assertPublicUrl } from "@/lib/ssrf";
 import { safeNextPath } from "@/lib/auth-redirect";
 import { notifyNewSubmission } from "@/lib/admin-notify";
@@ -14,7 +15,7 @@ import { getSiteUrl } from "@/lib/site";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 const MAX_PENDING_PER_STUDENT = 5;
-const SUBMISSION_FIELDS = ["name", "url", "tagline", "description", "categoryId", "costType", "region", "credit"] as const;
+const SUBMISSION_FIELDS = ["name", "url", "tagline", "description", "categoryId", "costType", "region", "credit", "feeAnswer"] as const;
 
 // Supabase only redirects to URLs on the project's allow list, so building the
 // callback from the request's own origin can't send anyone off-site. `next`
@@ -96,6 +97,25 @@ export async function submitResource(_prev: SubmitState, formData: FormData): Pr
   );
   if (!result.ok) return { status: "error", message: "A few fields need a fix.", errors: result.errors, values };
 
+  // Issue #148: counted after the free field checks, so typos don't use up
+  // attempts, and before the DNS lookup and everything after it. If the count
+  // can't be stored, refuse rather than run without a limit.
+  let attempt;
+  try {
+    attempt = await takeSubmissionAttempt(user.id);
+  } catch (error) {
+    console.error("[submit] attempt limit unavailable:", error instanceof Error ? error.name : "unknown error");
+    return { status: "error", message: "We can’t take submissions right now. Try again in a few minutes.", values };
+  }
+  if (!attempt.ok) {
+    const wait = attempt.retryAfterMinutes;
+    return {
+      status: "error",
+      message: `You can send ${SUBMISSION_ATTEMPTS} offers every ${SUBMISSION_WINDOW_MINUTES} minutes. Try again in ${wait} minute${wait === 1 ? "" : "s"}.`,
+      values,
+    };
+  }
+
   // SSRF: never store (and later cron-fetch) a link that doesn't resolve to a
   // public IP. Redirect chains are re-validated hop-by-hop in checkUrl too.
   try {
@@ -144,6 +164,7 @@ export async function submitResource(_prev: SubmitState, formData: FormData): Pr
     approved: false,
     submittedBy: user.id,
     contributorCredit: offer.credit,
+    submitterFeeAnswer: offer.feeAnswer,
   });
 
   // Tell the admin a submission is waiting (opt-in webhook). Runs after the

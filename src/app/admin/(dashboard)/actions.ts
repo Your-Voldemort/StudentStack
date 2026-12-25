@@ -1,11 +1,16 @@
 "use server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { verifyAdmin } from "@/lib/admin/auth";
 import { markCandidateReviewed } from "@/lib/ingestion/queries";
+import { parseDeadline } from "@/lib/admin/deadline-fields";
 import { parseOpportunityFields } from "@/lib/admin/opportunity-fields";
+import { parseApplicationFee } from "@/lib/application-fee";
+import { parseCheckoutConstraints } from "@/lib/checkout-constraints";
+import { parseVerificationDetails } from "@/lib/verification-details";
+import type { ResourceFormState } from "@/components/admin/resource-form-shell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function parseTags(raw: FormDataEntryValue | null): string[] {
@@ -15,14 +20,35 @@ function parseTags(raw: FormDataEntryValue | null): string[] {
     .filter(Boolean);
 }
 
+// Reports the problems in every group at once, before anything is written.
+function parseSourcedFacts(formData: FormData) {
+  const verification = parseVerificationDetails(formData);
+  const checkout = parseCheckoutConstraints(formData);
+  const fee = parseApplicationFee(formData);
+  const deadline = parseDeadline(formData);
+  if (verification.ok && checkout.ok && fee.ok && deadline.ok) {
+    return {
+      verificationDetails: verification.value,
+      checkoutConstraints: checkout.value,
+      applicationFee: fee.value,
+      deadline: deadline.deadline,
+      deadlineDetails: deadline.deadlineDetails,
+    };
+  }
+  return { errors: [verification, checkout, fee, deadline].flatMap((r) => (r.ok ? [] : r.errors)) };
+}
+
 function refreshPublicPages() {
   revalidatePath("/");
   revalidatePath("/directory");
   revalidatePath("/deadlines");
 }
 
-export async function createResource(formData: FormData) {
+export async function createResource(_state: ResourceFormState, formData: FormData): Promise<ResourceFormState> {
   await verifyAdmin();
+
+  const facts = parseSourcedFacts(formData);
+  if (facts.errors) return { errors: facts.errors };
 
   const categoryId = Number(formData.get("categoryId"));
 
@@ -43,6 +69,7 @@ export async function createResource(formData: FormData) {
       | "github_student_pack"
       | "student_id"
       | null,
+    ...facts,
     creditCardRequired:
       formData.get("creditCardRequired") === "true"
         ? true
@@ -70,8 +97,15 @@ export async function createResource(formData: FormData) {
   redirect(candidateId ? "/admin/ingestion" : "/admin");
 }
 
-export async function updateResource(id: number, formData: FormData) {
+export async function updateResource(
+  id: number,
+  _state: ResourceFormState,
+  formData: FormData,
+): Promise<ResourceFormState> {
   await verifyAdmin();
+
+  const facts = parseSourcedFacts(formData);
+  if (facts.errors) return { errors: facts.errors };
 
   const categoryId = Number(formData.get("categoryId"));
   const urlRaw = String(formData.get("url") ?? "");
@@ -95,6 +129,7 @@ export async function updateResource(id: number, formData: FormData) {
         | "github_student_pack"
         | "student_id"
         | null,
+      ...facts,
       creditCardRequired:
         formData.get("creditCardRequired") === "true"
           ? true
@@ -160,14 +195,20 @@ export async function deleteResource(id: number) {
   revalidatePath("/admin");
 }
 
-// Both only touch unapproved rows, so a stale review form can never unpublish
-// or delete an offer that's already live.
+// Both only touch submissions still waiting for review, so a stale form can
+// never unpublish or delete a live offer, or a listing hidden from
+// /admin/reports.
+const waitingForReview = (id: number) =>
+  and(eq(schema.resources.id, id), eq(schema.resources.approved, false), isNull(schema.resources.hiddenReason));
+// Reports from before #147 are stored as unapproved resources. Approving one
+// would publish the reporter's private note.
+const notAnOldReport = sql`not ('report' = any(${schema.resources.tags}) and ${schema.resources.submittedBy} is null)`
 export async function approveSubmission(id: number) {
   await verifyAdmin();
   await db
     .update(schema.resources)
     .set({ approved: true, updatedAt: new Date() })
-    .where(and(eq(schema.resources.id, id), eq(schema.resources.approved, false)));
+    .where(and(waitingForReview(id), notAnOldReport));
   refreshPublicPages();
   revalidatePath("/admin");
 }
@@ -176,7 +217,7 @@ export async function rejectSubmission(id: number) {
   await verifyAdmin();
   await db
     .delete(schema.resources)
-    .where(and(eq(schema.resources.id, id), eq(schema.resources.approved, false)));
+    .where(waitingForReview(id));
   revalidatePath("/admin");
 }
 

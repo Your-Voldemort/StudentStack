@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { fakeDb } from "@/test/fake-db";
 import { countPendingByUser, getCategories, isUrlListed } from "@/lib/resources";
+import { takeSubmissionAttempt } from "@/lib/submission-limit";
 import { assertPublicUrl } from "@/lib/ssrf";
 import { notifyNewSubmission } from "@/lib/admin-notify";
 import { signInWithEmail, signInWithGoogle, signOut, submitResource, type SubmitState } from "./actions";
@@ -33,6 +34,10 @@ vi.mock("@/lib/resources", () => ({
   getCategories: vi.fn(),
   isUrlListed: vi.fn(),
 }));
+vi.mock("@/lib/submission-limit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/submission-limit")>()),
+  takeSubmissionAttempt: vi.fn(),
+}));
 vi.mock("@/lib/ssrf", () => ({ assertPublicUrl: vi.fn() }));
 vi.mock("@/lib/admin-notify", () => ({ notifyNewSubmission: vi.fn() }));
 
@@ -62,6 +67,7 @@ beforeEach(() => {
   auth.getUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
   vi.mocked(getCategories).mockResolvedValue([{ id: 3, slug: "design-and-creative", name: "Design & Creative", icon: "d" }]);
   vi.mocked(assertPublicUrl).mockResolvedValue("https://figma.com/education");
+  vi.mocked(takeSubmissionAttempt).mockResolvedValue({ ok: true });
   vi.mocked(countPendingByUser).mockResolvedValue(0);
   vi.mocked(isUrlListed).mockResolvedValue(false);
 });
@@ -144,6 +150,46 @@ describe("submitResource", () => {
     expect(assertPublicUrl).not.toHaveBeenCalled();
   });
 
+  it("does not use up an attempt on a field error", async () => {
+    await submitResource(idle, form({ ...validOffer, name: "" }));
+    expect(takeSubmissionAttempt).not.toHaveBeenCalled();
+  });
+
+  const expectNoSideEffects = () => {
+    expect(assertPublicUrl).not.toHaveBeenCalled();
+    expect(countPendingByUser).not.toHaveBeenCalled();
+    expect(isUrlListed).not.toHaveBeenCalled();
+    expect(fakeDb.queries).toHaveLength(0);
+    expect(after).not.toHaveBeenCalled();
+  };
+
+  it("tells a throttled student when to retry, keeps the form, and does nothing else", async () => {
+    vi.mocked(takeSubmissionAttempt).mockResolvedValue({ ok: false, retryAfterMinutes: 12 });
+    const state = await submitResource(idle, form(validOffer));
+    expect(state.message).toBe("You can send 10 offers every 60 minutes. Try again in 12 minutes.");
+    expect(state.values).toMatchObject({ url: validOffer.url, description: validOffer.description });
+    expectNoSideEffects();
+  });
+
+  it("refuses submissions when the limit can't be checked, without logging details", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(takeSubmissionAttempt).mockRejectedValue(new Error("failed for user-1"));
+    const state = await submitResource(idle, form(validOffer));
+    expect(state).toMatchObject({ status: "error", values: { url: validOffer.url } });
+    expect(state.message).toMatch(/Try again in a few minutes/);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("user-1");
+    log.mockRestore();
+    expectNoSideEffects();
+  });
+
+  it("limits by account, whatever the forwarding headers claim", async () => {
+    for (const ip of ["1.1.1.1", "2.2.2.2"]) {
+      requestHeaders.current = new Headers({ "x-forwarded-for": ip, "x-real-ip": ip });
+      await submitResource(idle, form(validOffer));
+    }
+    expect(vi.mocked(takeSubmissionAttempt).mock.calls).toEqual([["user-1"], ["user-1"]]);
+  });
+
   it("rejects a link that doesn't resolve to a public address", async () => {
     vi.mocked(assertPublicUrl).mockRejectedValue(new Error("private address"));
     const state = await submitResource(idle, form(validOffer));
@@ -180,7 +226,10 @@ describe("submitResource", () => {
       approved: false,
       submittedBy: "user-1",
       contributorCredit: "Asha",
+      submitterFeeAnswer: "unknown",
     });
+    // The answer is a hint for reviewers, not a reviewed fact.
+    expect(row).not.toHaveProperty("applicationFee");
     expect(row.slug).toMatch(/^figma-education-[0-9a-f-]{6}$/);
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
     expect(revalidatePath).toHaveBeenCalledWith("/submit");
