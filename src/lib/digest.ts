@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { DeadlineDetails } from "@/db/schema";
+import { deadlineDate, deadlineInIndia, deadlinePrecision, formatDeadline, type DeadlineInfo } from "@/lib/deadlines";
 
 // Weekly digest email (PRD §8.12, issue #38): "New this week" + "Closing in
 // 7 days". Pure helpers — selection windows, the email body, and signed
@@ -12,6 +14,7 @@ export type DigestItem = {
   tagline: string | null;
   amount?: string | null;
   deadline?: number | null; // epoch ms
+  deadlineDetails?: DeadlineDetails | null;
 };
 
 export type DigestContent = { newThisWeek: DigestItem[]; closingSoon: DigestItem[] };
@@ -46,14 +49,24 @@ const deadlineFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
   day: "numeric",
   month: "short",
-  timeZone: "Asia/Kolkata",
+  timeZone: "UTC",
 });
+
+// Only the date unless the provider confirmed a time (issue #142). The date is
+// the provider's own: converting it to India time could move it a day.
+function closes(item: DeadlineInfo & { deadline: number }): string {
+  if (deadlinePrecision(item) !== "time") {
+    return `closes ${deadlineFormat.format(Date.parse(deadlineDate(item)))}`;
+  }
+  const india = deadlineInIndia(item);
+  return `closes ${formatDeadline(item)}${india ? `, which is ${india}` : ""}`;
+}
 
 function itemDetail(item: DigestItem): string {
   const bits: string[] = [];
   if (item.tagline) bits.push(item.tagline);
   if (item.amount) bits.push(item.amount);
-  if (item.deadline) bits.push(`closes ${deadlineFormat.format(item.deadline)}`);
+  if (item.deadline) bits.push(closes({ ...item, deadline: item.deadline }));
   return bits.join(" · ");
 }
 

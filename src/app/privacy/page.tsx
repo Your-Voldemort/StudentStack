@@ -79,7 +79,7 @@ export default function PrivacyPage() {
               StudentStack is a free directory of student perks, scholarships, fellowships, internships, and government
               schemes. This page says exactly what we collect, why, where it lives, and how to get rid of it.
             </p>
-            <p className="mt-3 text-xs text-muted-foreground">Last updated 11 December 2026</p>
+            <p className="mt-3 text-xs text-muted-foreground">Last updated 25 December 2026</p>
           </header>
 
           <article className="flex flex-col gap-10 text-sm leading-relaxed">
@@ -132,8 +132,10 @@ export default function PrivacyPage() {
               <ul className="flex list-disc flex-col gap-2 pl-5">
                 <li>Branch, year of study, and whether you finished onboarding.</li>
                 <li>
-                  An optional eligibility profile: country, state, degree level, field of study, and three yes/no flags
-                  (college email, GitHub Student Pack, student ID). This is what powers &ldquo;Only what I&rsquo;m
+                  An optional eligibility profile: country, state, degree level, field of study, the ways you can
+                  verify as a student (school email, GitHub Student Pack, student ID, proof of enrollment), and your
+                  school email&rsquo;s domain. We ask only for the part after the @, never the full address or any
+                  document. This is what powers &ldquo;Only what I&rsquo;m
                   eligible for&rdquo;.
                 </li>
                 <li>Bookmarks and their status: interested, applied, got it, or rejected.</li>
@@ -142,7 +144,22 @@ export default function PrivacyPage() {
                   Offers you submit, including an optional public credit such as &ldquo;Priya, IIT Madras&rdquo;. That
                   credit is shown publicly if you provide it.
                 </li>
-                <li>Broken-link or expired-offer reports and any note you attach.</li>
+                <li>
+                  How many offers you tried to submit in the current hour, to limit spam. We keep one count per account
+                  and overwrite it each time.
+                </li>
+                <li>
+                  Reports about an offer (a broken link, wrong details, a fee, or a possible scam) and any note you
+                  attach. We don&rsquo;t record who sent a report, and only administrators can read the notes.
+                </li>
+                <li>
+                  If you choose to tell us, what happened when you tried to claim an offer, picked from a short list. We
+                  don&rsquo;t ask for a note, your country, how you verified, or any proof. We store it with your account
+                  so you can change it, and so each student counts once. Other people only see rough totals,
+                  and only when at least 10 students have answered in the last 180 days. Administrators can see and
+                  remove answers under a code, not your name or email. We never use them to decide what you are
+                  eligible for.
+                </li>
                 <li>Feedback form submissions: name, email, optional phone number, subject, category, and message. These are stored privately for administrators; when configured, a notification containing them is sent through Gmail.</li>
                 <li>Whether you want the weekly email digest.</li>
               </ul>
@@ -230,7 +247,7 @@ export default function PrivacyPage() {
                   ],
                   [
                     <Code key="e">studentstack:eligibility:v1</Code>,
-                    "Your optional eligibility profile: country, state, level, field, and the three verification flags.",
+                    "Your optional eligibility profile: country, state, level, year, field, verification methods, and school email domain.",
                   ],
                   [
                     <Code key="o">studentstack:eligible-only:v1</Code>,
@@ -288,7 +305,7 @@ export default function PrivacyPage() {
                   [
                     "Supabase",
                     "Authentication and Postgres database",
-                    "Account, profile, bookmarks, reviews, submissions, feedback, click events.",
+                    "Account, profile, bookmarks, reviews, claim answers, submissions, feedback, click events.",
                   ],
                   [
                     "Vercel",
@@ -327,6 +344,11 @@ export default function PrivacyPage() {
                   Click events: kept to produce the &ldquo;most clicked&rdquo; sort and aggregate statistics; raw rows
                   are removed once they are no longer needed for those counts.
                 </li>
+                <li>
+                  What happened when you claimed an offer: 180 days after your last answer, then deleted in the next
+                  weekly clean-up, or sooner if you remove it on the offer&rsquo;s page.
+                </li>
+                <li>Offer reports and notes: while we need them to explain what we decided about a listing.</li>
                 <li>Page-level analytics are aggregate only; retention follows our hosting provider&rsquo;s policy.</li>
                 <li>Server logs: per our hosting provider&rsquo;s retention, typically 30 days.</li>
                 <li>

@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gte, isNotNull, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { deadlineStillOpen } from "@/lib/deadline-sql";
 import { DIGEST_WINDOW_MS, type DigestContent } from "@/lib/digest";
 
 const resources = schema.resources;
@@ -9,16 +10,20 @@ const MAX_ITEMS = 10;
 
 // "New this week": approved, active rows created in the last 7 days.
 // "Closing in 7 days": approved, active rows whose deadline falls in the
-// next 7 days, soonest first.
+// next 7 days, soonest first, including a date-only one that ends today.
 export async function getDigestContent(now: Date = new Date()): Promise<DigestContent> {
   const weekAgo = new Date(now.getTime() - DIGEST_WINDOW_MS);
   const weekAhead = new Date(now.getTime() + DIGEST_WINDOW_MS);
+  // A date-only deadline can still be open somewhere the day after. That is no
+  // use in an email, so start from today's date.
+  const today = new Date(now.toISOString().slice(0, 10));
   const columns = {
     slug: resources.slug,
     name: resources.name,
     tagline: resources.tagline,
     amount: resources.amount,
     deadline: resources.deadline,
+    deadlineDetails: resources.deadlineDetails,
   };
   const live = and(eq(resources.approved, true), eq(resources.status, "active"));
   const [fresh, closing] = await Promise.all([
@@ -31,7 +36,7 @@ export async function getDigestContent(now: Date = new Date()): Promise<DigestCo
     db
       .select(columns)
       .from(resources)
-      .where(and(live, isNotNull(resources.deadline), gte(resources.deadline, now), lte(resources.deadline, weekAhead)))
+      .where(and(live, isNotNull(resources.deadline), deadlineStillOpen(now), gte(resources.deadline, today), lte(resources.deadline, weekAhead)))
       .orderBy(resources.deadline)
       .limit(MAX_ITEMS),
   ]);

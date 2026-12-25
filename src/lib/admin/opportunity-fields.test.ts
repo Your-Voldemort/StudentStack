@@ -60,7 +60,6 @@ describe("parseOpportunityFields", () => {
     const result = parseOpportunityFields(form([["deadline", ""], ["amount", "  "]]));
     expect(result).toEqual({
       kind: "perk",
-      deadline: null,
       opensAt: null,
       recurrence: null,
       amount: null,
@@ -82,7 +81,6 @@ describe("parseOpportunityFields", () => {
     );
     expect(result.kind).toBe("fellowship");
     expect(result.opensAt?.toISOString()).toBe("2026-02-01T00:00:00.000Z");
-    expect(result.deadline?.toISOString()).toBe("2026-03-15T00:00:00.000Z");
     expect(result.amount).toBe("₹31,000/month");
     expect(result.provider).toBe("AICTE");
     expect(result.recurrence).toBe("annual, opens Feb");

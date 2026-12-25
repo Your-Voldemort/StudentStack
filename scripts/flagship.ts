@@ -4,11 +4,10 @@
 // are added as new rows.
 import type { NormalizedResource } from "./normalize-data";
 import { coreName, normalizeName } from "./student-resources";
-import type { FlagshipOpportunity } from "../src/lib/flagship-opportunities";
+import { flagshipDeadline, type FlagshipOpportunity } from "../src/lib/flagship-opportunities";
 
-// Dates are stored at 12:00 UTC so the calendar date reads the same from
-// UTC-11 to UTC+11: end-of-day UTC would show an Indian student a deadline
-// one day late. Programs often close mid-day, so this errs early, never late.
+// Dates without a confirmed time are stored at 12:00 UTC. That clock time is
+// never shown or used as a cutoff; see src/lib/deadlines.ts (issue #142).
 export function flagshipToResource(f: FlagshipOpportunity): NormalizedResource {
   const india = f.region === "IN";
   return {
@@ -28,7 +27,7 @@ export function flagshipToResource(f: FlagshipOpportunity): NormalizedResource {
     status: "active",
     kind: f.kind,
     opensAt: f.opensAt ? new Date(`${f.opensAt}T12:00:00Z`) : null,
-    deadline: f.deadline ? new Date(`${f.deadline}T12:00:00Z`) : null,
+    ...flagshipDeadline(f),
     recurrence: f.recurrence ?? null,
     amount: f.amount ?? null,
     provider: f.provider ?? null,
@@ -73,6 +72,7 @@ export function applyFlagship(
         kind: curated.kind,
         opensAt: curated.opensAt,
         deadline: curated.deadline,
+        deadlineDetails: curated.deadlineDetails,
         recurrence: curated.recurrence,
         amount: curated.amount,
         provider: curated.provider,

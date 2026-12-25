@@ -1,4 +1,5 @@
-import type { ResourceEligibility } from "../db/schema";
+import type { DeadlineDetails, ResourceEligibility } from "../db/schema";
+import { instantsFor } from "./time-zones";
 
 // Hand-curated flagship opportunities (issue #79): scholarships,
 // fellowships, internships, open-source programs, and mentorship. Every
@@ -20,6 +21,9 @@ export type FlagshipOpportunity = {
   recurrence?: string; // month the window usually opens, e.g. "Mar"
   opensAt?: string; // YYYY-MM-DD
   deadline?: string; // YYYY-MM-DD
+  // Only when `source` states it: a time with its zone, or a date and no time
+  // (issue #142). Leave it out if you haven't checked.
+  deadlinePrecision?: { checkedOn: string } & ({ precision: "date" } | { precision: "time"; time: string; timeZone: string });
   eligibility?: ResourceEligibility;
   description: string;
   tagline?: string;
@@ -27,6 +31,18 @@ export type FlagshipOpportunity = {
   source: string;
   verifiedOn?: string;
 };
+
+/** Dates without a confirmed time are stored at 12:00 UTC; see deadlines.ts. */
+export function flagshipDeadline(
+  f: Pick<FlagshipOpportunity, "deadline" | "deadlinePrecision" | "source">,
+): { deadline: Date | null; deadlineDetails: DeadlineDetails | null } {
+  if (!f.deadline) return { deadline: null, deadlineDetails: null };
+  const p = f.deadlinePrecision;
+  return {
+    deadline: new Date(p?.precision === "time" ? instantsFor(f.deadline, p.time, p.timeZone)[0] : `${f.deadline}T12:00:00Z`),
+    deadlineDetails: p ? { ...p, date: f.deadline, sourceUrl: f.source } : null,
+  };
+}
 
 export const FLAGSHIP_OPPORTUNITIES: FlagshipOpportunity[] = [
   {
@@ -742,6 +758,7 @@ export const FLAGSHIP_OPPORTUNITIES: FlagshipOpportunity[] = [
     amount: "Need-based aid covering full demonstrated need (about 20 scholars at a time)",
     recurrence: "Nov",
     deadline: "2027-01-02",
+    deadlinePrecision: { precision: "date", checkedOn: "2026-12-26" },
     eligibility: {
       levels: ["UG"],
       countries: ["IN"]
@@ -848,6 +865,7 @@ export const FLAGSHIP_OPPORTUNITIES: FlagshipOpportunity[] = [
     recurrence: "Jun",
     opensAt: "2026-06-01",
     deadline: "2026-07-23",
+    deadlinePrecision: { precision: "time", time: "23:59", timeZone: "Asia/Kolkata", checkedOn: "2026-12-26" },
     eligibility: {
       levels: ["PG"],
       countries: ["IN"]
@@ -1017,6 +1035,7 @@ export const FLAGSHIP_OPPORTUNITIES: FlagshipOpportunity[] = [
     amount: "Fully funded",
     recurrence: "Jul",
     deadline: "2026-10-06",
+    deadlinePrecision: { precision: "time", time: "13:00", timeZone: "America/Los_Angeles", checkedOn: "2026-12-26" },
     eligibility: {
       levels: ["PG", "PhD"]
     },
