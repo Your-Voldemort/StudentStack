@@ -51,6 +51,45 @@ test.describe('Directory Page', () => {
   });
 });
 
+test.describe('No credit card needed preset', () => {
+  test('is linked from the directory and other presets', async ({ page }) => {
+    for (const path of ['/directory', '/no-edu-needed']) {
+      await page.goto(path);
+      await expect(
+        page.getByRole('link', { name: 'No credit card needed', exact: true })
+      ).toHaveAttribute('href', '/no-credit-card-needed');
+    }
+  });
+
+  test('starts with the no-card filter, which visitors can remove', async ({ page }) => {
+    await page.goto('/no-credit-card-needed');
+    await expect(page).toHaveTitle(
+      'Student offers listed as not needing a credit card | StudentStack'
+    );
+    await expect(page.locator('h1')).toHaveText('Student offers listed as not needing a credit card');
+    await expect(page.getByText('Offers recorded as not requiring a credit card to claim.')).toBeVisible();
+
+    const chip = page.getByRole('button', { name: /Card required: No/ });
+    await expect(chip).toBeVisible();
+    // Retry until the page has hydrated and responds.
+    await expect(async () => {
+      if (await chip.isVisible()) await chip.click();
+      await expect(chip).toBeHidden({ timeout: 1000 });
+    }).toPass();
+    await expect(page).toHaveURL(/\/directory$/);
+  });
+
+  test('shows the empty state when nothing matches', async ({ page }) => {
+    await page.goto('/no-credit-card-needed');
+    await expect(page.getByRole('button', { name: /Card required: No/ })).toBeVisible();
+    await expect(async () => {
+      await page.locator('#preset-search').fill('');
+      await page.locator('#preset-search').fill('zzqxnomatch');
+      await expect(page.getByText('No matches found.')).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  });
+});
+
 test.describe('Deadlines Page', () => {
   test('should list deadlines with calendar and RSS feeds', async ({ page }) => {
     await page.goto('/deadlines');
