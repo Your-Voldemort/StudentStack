@@ -1,5 +1,5 @@
 import type { Category, Resource } from "./resources";
-import { FLAGSHIP_OPPORTUNITIES } from "./flagship-opportunities";
+import { FLAGSHIP_OPPORTUNITIES, flagshipDeadline } from "./flagship-opportunities";
 import { pilotFee } from "./application-fee";
 import { pilotCheckout } from "./checkout-constraints";
 import { pilotVerification } from "./verification-details";
@@ -345,7 +345,8 @@ for (const [i, f] of FLAGSHIP_OPPORTUNITIES.entries()) {
     duration: null,
     status: "active",
     lastVerifiedAt: f.verifiedOn ? Date.parse(f.verifiedOn) : null,
-    deadline: f.deadline ? Date.parse(`${f.deadline}T12:00:00Z`) : null,
+    deadline: flagshipDeadline(f).deadline?.getTime() ?? null,
+    deadlineDetails: flagshipDeadline(f).deadlineDetails,
     opensAt: f.opensAt ? Date.parse(`${f.opensAt}T12:00:00Z`) : null,
     recurrence: f.recurrence ?? null,
     amount: f.amount ?? null,

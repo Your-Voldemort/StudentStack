@@ -1,4 +1,5 @@
 import { RESOURCE_KIND_VALUES } from "@/db/schema";
+import { hasDeadline, isPastDeadline } from "@/lib/deadlines";
 import { resourceKind, worksInIndia } from "@/lib/directory-filters";
 import type { Resource, ResourceKind } from "@/lib/resources";
 
@@ -51,7 +52,8 @@ export function parseApiFilters(params: URLSearchParams): { ok: true; filters: A
     if (!date || Number.isNaN(date.getTime())) {
       return { ok: false, error: "Invalid 'deadline_before' query parameter: expected an ISO date like 2026-12-31" };
     }
-    filters.deadlineBefore = date;
+    // A plain date includes that whole day, as documented ("on or before").
+    filters.deadlineBefore = deadline.length === 10 ? new Date(date.getTime() + 86_399_999) : date;
   }
 
   return { ok: true, filters };
@@ -66,8 +68,8 @@ export function matchesApiFilters(r: Resource, f: ApiFilters, nowMs: number = Da
   if (f.region === "IN" && !worksInIndia(r)) return false;
   if (f.region === "Global" && r.regionLocked) return false;
   if (f.deadlineBefore) {
-    if (r.status !== "active" || r.deadline === null) return false;
-    if (r.deadline < nowMs || r.deadline > f.deadlineBefore.getTime()) return false;
+    if (r.status !== "active" || !hasDeadline(r)) return false;
+    if (isPastDeadline(r, nowMs) || r.deadline > f.deadlineBefore.getTime()) return false;
   }
   return true;
 }

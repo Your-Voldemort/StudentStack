@@ -71,7 +71,6 @@ export function parseEligibility(formData: FormData): ResourceEligibility | null
 export function parseOpportunityFields(formData: FormData) {
   return {
     kind: parseKind(formData.get("kind")),
-    deadline: parseDate(formData.get("deadline")),
     opensAt: parseDate(formData.get("opensAt")),
     recurrence: text(formData, "recurrence"),
     amount: text(formData, "amount"),

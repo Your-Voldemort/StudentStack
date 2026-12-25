@@ -1,3 +1,5 @@
+import type { DeadlineDetails } from "@/db/schema";
+import { isPastDeadline } from "@/lib/deadlines";
 import { assertPublicUrl, isRedirectStatus, UrlRejectedError, type UrlRejectionReason } from "./ssrf";
 
 // Cap the redirect chain: endless or attacker-controlled redirect loops must
@@ -158,16 +160,23 @@ if (process.argv[1] && process.argv[1].endsWith("link-health.ts")) {
 }
 
 // Deadline expiry (issue #83), applied by the weekly link-health cron
-// before it checks links. A live resource whose deadline has passed is
+// before it checks links. A live resource whose deadline has passed (see
+// deadlines.ts: a date with no confirmed time runs until it ends everywhere) is
 // either finished (no recurrence → 'expired') or will open again
 // (recurrence set → clear the stale deadline and keep the "Opens again
 // ~<recurrence>" label).
 export type DeadlineRollover = { action: "expire" } | { action: "clear_deadline" } | null;
 
 export function deadlineRollover(
-  r: { deadline: Date | null; recurrence: string | null; status: LinkHealthStatus },
+  r: {
+    deadline: Date | null;
+    deadlineDetails?: DeadlineDetails | null;
+    recurrence: string | null;
+    status: LinkHealthStatus;
+  },
   nowMs: number,
 ): DeadlineRollover {
-  if (!r.deadline || r.status === "expired" || r.deadline.getTime() >= nowMs) return null;
+  if (!r.deadline || r.status === "expired") return null;
+  if (!isPastDeadline({ deadline: r.deadline.getTime(), deadlineDetails: r.deadlineDetails }, nowMs)) return null;
   return r.recurrence?.trim() ? { action: "clear_deadline" } : { action: "expire" };
 }

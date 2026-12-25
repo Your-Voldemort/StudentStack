@@ -57,11 +57,24 @@ describe("matchesApiFilters", () => {
     expect(matchesApiFilters(base, { region: "IN" }, now)).toBe(true);
   });
 
+  it("includes the whole of a plain deadline_before date, and a date-only deadline until it has ended everywhere", () => {
+    const parsed = parseApiFilters(new URLSearchParams("deadline_before=2026-12-31"));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const match = (deadline: string, at: string) =>
+      matchesApiFilters({ ...base, deadline: Date.parse(deadline) }, parsed.filters, Date.parse(at));
+    for (const clock of ["00:00:00", "12:00:00", "23:59:59"]) {
+      expect(match(`2026-12-31T${clock}Z`, "2026-12-20T00:00:00Z")).toBe(true);
+      expect(match(`2027-01-01T${clock}Z`, "2026-12-20T00:00:00Z")).toBe(false);
+      expect(match(`2026-12-20T${clock}Z`, "2026-12-21T11:59:00Z")).toBe(true);
+      expect(match(`2026-12-20T${clock}Z`, "2026-12-21T12:00:00Z")).toBe(false);
+    }
+  });
+
   it("keeps only active resources still open and closing before the date", () => {
     const before = new Date(now + 30 * day);
     expect(matchesApiFilters({ ...base, deadline: now + 10 * day }, { deadlineBefore: before }, now)).toBe(true);
     expect(matchesApiFilters({ ...base, deadline: now + 40 * day }, { deadlineBefore: before }, now)).toBe(false);
-    expect(matchesApiFilters({ ...base, deadline: now - day }, { deadlineBefore: before }, now)).toBe(false);
+    expect(matchesApiFilters({ ...base, deadline: now - 2 * day }, { deadlineBefore: before }, now)).toBe(false);
     expect(matchesApiFilters(base, { deadlineBefore: before }, now)).toBe(false);
     expect(
       matchesApiFilters({ ...base, deadline: now + day, status: "expired" }, { deadlineBefore: before }, now),

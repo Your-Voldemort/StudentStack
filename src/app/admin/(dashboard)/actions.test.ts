@@ -122,6 +122,21 @@ describe.each(cases)("%s verification facts", (_name, method, save) => {
     expect(fakeDb.queries).toHaveLength(0);
   });
 
+  it("saves a confirmed deadline as its exact instant, and rejects half of one", async () => {
+    const deadline = {
+      deadline: "2026-12-01", deadlinePrecision: "time", deadlineTime: "23:59", deadlineTimeZone: "America/New_York",
+      deadlineSourceUrl: "https://example.com/dates", deadlineCheckedOn: "2026-12-25",
+    };
+    await expect(save(form(deadline))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written().deadline).toEqual(new Date("2026-12-02T04:59:00Z"));
+    expect(written().deadlineDetails).toMatchObject({ precision: "time", date: "2026-12-01", time: "23:59" });
+    fakeDb.reset();
+    expect((await save(form({ ...deadline, deadlineTimeZone: "" }))).errors).toHaveLength(1);
+    expect(fakeDb.queries).toHaveLength(0);
+    await expect(save(form({ deadline: "2026-12-01" }))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written()).toMatchObject({ deadline: new Date("2026-12-01T00:00:00Z"), deadlineDetails: null });
+  });
+
   it("reports verification and checkout problems together and writes nothing", async () => {
     const result = await save(form({ ...facts, ...checkout, verificationSourceUrl: "", checkoutCountries: "UK" }));
     expect(result.errors).toHaveLength(2);

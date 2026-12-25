@@ -1,3 +1,4 @@
+import { isPastDeadline } from "@/lib/deadlines";
 import type { Resource } from "@/lib/resources";
 import type { CandidateFields, IngestionSource } from "./types";
 import { classifyMatch } from "./classify-match";
@@ -90,7 +91,7 @@ export async function runIngestion(
           continue;
         }
         // Issue #83: never queue an opportunity that has already closed.
-        if (candidate.deadline && candidate.deadline.getTime() < nowMs) {
+        if (candidate.deadline && isPastDeadline({ deadline: candidate.deadline.getTime() }, nowMs)) {
           result.expired++;
           continue;
         }

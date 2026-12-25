@@ -6,6 +6,8 @@ import { getAllResources, getAllResourceSlugs, getResourceBySlug, type Resource 
 import { getSiteUrl } from "@/lib/site";
 import { relativeTime } from "@/lib/format";
 import { COST_LABELS, DURATION_LABELS } from "@/lib/resource-labels";
+import { deadlineNote, deadlinePrecision, formatDeadline, hasDeadline } from "@/lib/deadlines";
+import { SourceLine } from "@/components/resource/source-line";
 import { verificationSummary } from "@/lib/verification-details";
 import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
@@ -224,9 +226,17 @@ export default async function ResourcePage({
                 <DetailRow label="Credit card">{resource.creditCardRequired ? "Required" : "Not required"}</DetailRow>
               ) : null}
               <DetailRow label="Region">{resource.region === "IN" ? "India" : "Global"}</DetailRow>
-              {resource.deadline ? (
+              {hasDeadline(resource) ? (
                 <DetailRow label="Deadline">
-                  {new Date(resource.deadline).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+                  {formatDeadline(resource)}
+                  {deadlineNote(resource) ? (
+                    <span className="mt-1 block text-xs font-normal text-(--d-ink-secondary)">{deadlineNote(resource)}</span>
+                  ) : null}
+                  {resource.deadlineDetails && deadlinePrecision(resource) !== "unknown" ? (
+                    <div className="font-normal">
+                      <SourceLine fact={resource.deadlineDetails} />
+                    </div>
+                  ) : null}
                 </DetailRow>
               ) : null}
             </dl>

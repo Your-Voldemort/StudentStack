@@ -2,7 +2,8 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, type SQL } fr
 import { db, schema } from "@/db";
 import { MOCK_CATEGORIES, MOCK_RESOURCES } from "./mock-data";
 import { normalizePagination, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./pagination";
-import type { ApplicationFee, CheckoutConstraints, ResourceEligibility, VerificationDetails } from "@/db/schema";
+import { deadlineStillOpen } from "./deadline-sql";
+import type { ApplicationFee, CheckoutConstraints, DeadlineDetails, ResourceEligibility, VerificationDetails } from "@/db/schema";
 import { urlMatchKey } from "./submissions";
 import { matchesApiFilters, type ApiFilters } from "./api-filters";
 
@@ -61,7 +62,10 @@ export type Resource = {
   applicationFee?: ApplicationFee | null;
   creditCardRequired: boolean | null;
   duration: "one_time" | "one_year" | "while_student" | "lifetime" | null;
+  // Only its UTC date is meaningful unless deadlineDetails confirms a time;
+  // use the helpers in deadlines.ts (issue #142).
   deadline: number | null;
+  deadlineDetails?: DeadlineDetails | null;
   // Phase 1 deadline display fields (issue #80). Optional — most rows
   // predate them. `amount` is the prize/value line ("$5,000", "Full tuition"),
   // `provider` the organization behind the offer, and `recurrence` the cycle
@@ -116,6 +120,7 @@ const resourceColumns = {
   creditCardRequired: resources.creditCardRequired,
   duration: resources.duration,
   deadline: resources.deadline,
+  deadlineDetails: resources.deadlineDetails,
   opensAt: resources.opensAt,
   recurrence: resources.recurrence,
   amount: resources.amount,
@@ -192,7 +197,7 @@ function apiFilterConditions(f: ApiFilters, now: Date): SQL[] {
     conditions.push(
       eq(resources.status, "active"),
       isNotNull(resources.deadline),
-      gte(resources.deadline, now),
+      deadlineStillOpen(now),
       lte(resources.deadline, f.deadlineBefore),
     );
   }

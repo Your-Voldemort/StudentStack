@@ -1,4 +1,15 @@
+import {
+  deadlineDate,
+  deadlineInIndia,
+  deadlineNote,
+  deadlinePrecision,
+  formatDeadline,
+  hasDeadline,
+  isPastDeadline,
+} from "./deadlines";
 import type { Resource } from "./resources";
+
+type DeadlineResource = Resource & { deadline: number };
 
 // ICS + RSS serialization for the /deadlines.ics and /deadlines.rss feeds
 // (issue #80). Pure functions — the route handlers are thin wrappers — so
@@ -63,8 +74,15 @@ function icsDateTime(ms: number): string {
   return `${icsDate(ms)}T${h}${min}${s}Z`;
 }
 
-function eventDescription(r: Resource, origin: string): string {
-  const bits: string[] = [];
+// "Deadline: Dec 1, 2026. Closing time not confirmed. ..."
+function deadlineSentence(r: DeadlineResource): string {
+  if (deadlinePrecision(r) !== "time") return `Deadline: ${formatDeadline(r)}. ${deadlineNote(r)}`;
+  const india = deadlineInIndia(r);
+  return `Deadline: ${formatDeadline(r)}${india ? `, which is ${india}` : ""}`;
+}
+
+function eventDescription(r: DeadlineResource, origin: string): string {
+  const bits: string[] = [deadlineSentence(r)];
   if (r.tagline) bits.push(r.tagline);
   if (r.amount) bits.push(`Value: ${r.amount}`);
   if (r.provider) bits.push(`Provider: ${r.provider}`);
@@ -72,14 +90,16 @@ function eventDescription(r: Resource, origin: string): string {
   return bits.join(" — ");
 }
 
-function icsEvent(r: Resource, origin: string, dtstamp: string): string {
-  const deadline = r.deadline as number;
+function icsEvent(r: DeadlineResource, origin: string, dtstamp: string): string {
   const lines = [
     "BEGIN:VEVENT",
     `UID:deadline-${r.id}@studentstack`,
     `DTSTAMP:${dtstamp}`,
-    // Deadlines are date-level; all-day events avoid timezone confusion.
-    `DTSTART;VALUE=DATE:${icsDate(deadline)}`,
+    // A confirmed time is the exact instant in UTC, which calendars show in the
+    // reader's own zone. Anything else is an all-day event on the stated date.
+    deadlinePrecision(r) === "time"
+      ? `DTSTART:${icsDateTime(r.deadline)}`
+      : `DTSTART;VALUE=DATE:${deadlineDate(r).replace(/-/g, "")}`,
     `SUMMARY:${escapeIcsText(`[StudentStack] ${r.name} deadline`)}`,
     `DESCRIPTION:${escapeIcsText(eventDescription(r, origin))}`,
     `URL:${escapeIcsText(resourceUrl(r, origin))}`,
@@ -102,9 +122,7 @@ export function buildIcsFeed(
 ): string {
   const origin = opts.origin ?? siteUrl();
   const dtstamp = icsDateTime(opts.nowMs ?? Date.now());
-  const withDeadlines = resources
-    .filter((r) => r.deadline !== null)
-    .sort((a, b) => (a.deadline as number) - (b.deadline as number));
+  const withDeadlines = resources.filter(hasDeadline).sort((a, b) => a.deadline - b.deadline);
   const head = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -138,23 +156,24 @@ export function buildRssFeed(
   const origin = opts.origin ?? siteUrl();
   const nowMs = opts.nowMs ?? Date.now();
   const upcoming = resources
-    .filter((r) => r.deadline !== null && r.deadline > nowMs)
-    .sort((a, b) => (a.deadline as number) - (b.deadline as number));
+    .filter(hasDeadline)
+    .filter((r) => !isPastDeadline(r, nowMs))
+    .sort((a, b) => a.deadline - b.deadline);
   const items = upcoming
     .map((r) => {
-      const deadline = r.deadline as number;
       const descBits: string[] = [];
       if (r.tagline) descBits.push(r.tagline);
       if (r.amount) descBits.push(`Value: ${r.amount}`);
       if (r.provider) descBits.push(`Provider: ${r.provider}`);
-      descBits.push(`Deadline: ${new Date(deadline).toUTCString()}`);
+      descBits.push(deadlineSentence(r));
       const link = resourceUrl(r, origin);
       return [
         "    <item>",
-        `      <title>${escapeXml(`[StudentStack] ${r.name} — deadline ${new Date(deadline).toISOString().slice(0, 10)}`)}</title>`,
+        `      <title>${escapeXml(`[StudentStack] ${r.name} — deadline ${deadlineDate(r)}`)}</title>`,
         `      <link>${escapeXml(link)}</link>`,
         `      <guid isPermaLink="false">studentstack-deadline-${r.id}</guid>`,
-        `      <pubDate>${rssDate(deadline)}</pubDate>`,
+        // pubDate always carries a clock time, so leave it out unless there is one.
+        ...(deadlinePrecision(r) === "time" ? [`      <pubDate>${rssDate(r.deadline)}</pubDate>`] : []),
         `      <description>${escapeXml(descBits.join(" — "))}</description>`,
         "    </item>",
       ].join("\n");

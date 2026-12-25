@@ -45,6 +45,17 @@ describe("digest content", () => {
     expect(html).toContain("$1,500–6,600");
   });
 
+  it("prints the provider's date, and a time only when it is confirmed (issue #142)", () => {
+    const text = (item: Partial<DigestContent["closingSoon"][number]>) =>
+      buildDigestText({ newThisWeek: [], closingSoon: [{ slug: "a", name: "A", tagline: null, ...item }] }, "https://s.test", "u");
+    // 23:59 UTC is already Oct 21 in India.
+    expect(text({ deadline: Date.parse("2026-10-20T23:59:59Z") })).toContain("- A — closes Tue 20 Oct\n");
+    const deadlineDetails = { precision: "time" as const, date: "2026-12-01", time: "23:59", timeZone: "America/New_York", sourceUrl: "https://example.com", checkedOn: "2026-10-01" };
+    expect(text({ deadline: Date.parse("2026-12-02T04:59:00Z"), deadlineDetails })).toContain(
+      "closes Dec 1, 2026 at 11:59 PM (US Eastern time, UTC-5), which is Dec 2, 2026 at 10:29 AM India time",
+    );
+  });
+
   it("renders a plain-text alternative", () => {
     const text = buildDigestText(content, "https://s.test", "https://s.test/unsub");
     expect(text).toContain("- Figma — Free Pro plan\n  https://s.test/r/figma");

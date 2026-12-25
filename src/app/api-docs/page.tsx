@@ -91,6 +91,26 @@ export default function ApiDocsPage() {
               Dates (<Code>deadline</Code>, <Code>opensAt</Code>, <Code>lastVerifiedAt</Code>) are Unix epoch
               milliseconds. Invalid parameters return <Code>400</Code> with an <Code>error</Code> message.
             </p>
+            <h3 className="text-base font-semibold">Deadlines</h3>
+            <p className="text-sm">
+              <Code>deadline</Code> is only an exact cutoff when <Code>deadlineDetails.precision</Code> is{" "}
+              <Code>time</Code>. Otherwise use its UTC date and ignore the clock time, which the provider never stated.
+              We treat such a deadline as open until that date has ended everywhere (12:00 UTC the next day).
+            </p>
+            <Block>{`"deadline": 1796187540000,
+"deadlineDetails": {
+  "precision": "time",
+  "date": "2026-12-01",
+  "time": "23:59",
+  "timeZone": "America/New_York",
+  "sourceUrl": "https://…",
+  "checkedOn": "2026-12-26"
+}`}</Block>
+            <p className="text-sm">
+              <Code>precision</Code> is <Code>date</Code> when the provider gives a date and no time.{" "}
+              <Code>deadlineDetails</Code> is <Code>null</Code> when nobody has checked. <Code>timeZone</Code> is a
+              region name, an offset such as <Code>+05:30</Code>, or <Code>UTC</Code>.
+            </p>
             <h3 className="text-base font-semibold">Verification fields</h3>
             <p className="text-sm">
               <Code>verificationNeeded</Code> is a single best guess. Its value <Code>none</Code> means no requirement

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { verifyAdmin } from "@/lib/admin/auth";
 import { markCandidateReviewed } from "@/lib/ingestion/queries";
+import { parseDeadline } from "@/lib/admin/deadline-fields";
 import { parseOpportunityFields } from "@/lib/admin/opportunity-fields";
 import { parseApplicationFee } from "@/lib/application-fee";
 import { parseCheckoutConstraints } from "@/lib/checkout-constraints";
@@ -24,10 +25,17 @@ function parseSourcedFacts(formData: FormData) {
   const verification = parseVerificationDetails(formData);
   const checkout = parseCheckoutConstraints(formData);
   const fee = parseApplicationFee(formData);
-  if (verification.ok && checkout.ok && fee.ok) {
-    return { verificationDetails: verification.value, checkoutConstraints: checkout.value, applicationFee: fee.value };
+  const deadline = parseDeadline(formData);
+  if (verification.ok && checkout.ok && fee.ok && deadline.ok) {
+    return {
+      verificationDetails: verification.value,
+      checkoutConstraints: checkout.value,
+      applicationFee: fee.value,
+      deadline: deadline.deadline,
+      deadlineDetails: deadline.deadlineDetails,
+    };
   }
-  return { errors: [verification, checkout, fee].flatMap((r) => (r.ok ? [] : r.errors)) };
+  return { errors: [verification, checkout, fee, deadline].flatMap((r) => (r.ok ? [] : r.errors)) };
 }
 
 function refreshPublicPages() {

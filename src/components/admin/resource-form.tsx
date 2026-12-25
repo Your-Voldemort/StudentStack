@@ -2,6 +2,7 @@ import type { Category, Resource } from "@/lib/resources";
 import { RESOURCE_KIND_VALUES } from "@/db/schema";
 import { ELIGIBILITY_LEVELS, toDateInputValue } from "@/lib/admin/opportunity-fields";
 import { ResourceFormShell, type ResourceFormAction } from "./resource-form-shell";
+import { DeadlineFields } from "./deadline-fields";
 import { FeeFields } from "./fee-fields";
 import { CheckoutFields } from "./checkout-fields";
 import { VerificationFields } from "./verification-fields";
@@ -180,15 +181,7 @@ export function ResourceForm({
           className="border-line rounded border px-3 py-2"
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Deadline
-        <input
-          name="deadline"
-          type="date"
-          defaultValue={toDateInputValue(resource?.deadline ?? defaults?.deadline)}
-          className="border-line rounded border px-3 py-2"
-        />
-      </label>
+      <DeadlineFields value={resource ?? { deadline: defaults?.deadline ?? null }} />
       <label className="flex flex-col gap-1 text-sm">
         Recurrence
         <input

@@ -78,6 +78,14 @@ export type ApplicationFee = SourcedFact & {
   currency?: string; // ISO 4217
 };
 
+// How precisely the provider states the deadline (issue #142). NULL = not
+// confirmed: only the UTC date of `deadline` means anything. `date` and `time`
+// are what the provider writes; with a time, `deadline` is that exact instant.
+export type DeadlineDetails = { date: string; sourceUrl: string; checkedOn: string } & (
+  | { precision: "date" }
+  | { precision: "time"; time: string; timeZone: string } // "23:59", "America/New_York" | "+05:30" | "UTC"
+);
+
 export const RESOURCE_KIND_VALUES = [
   "perk",
   "scholarship",
@@ -143,6 +151,7 @@ export const resources = pgTable("resources", {
     enum: ["one_time", "one_year", "while_student", "lifetime"],
   }),
   deadline: timestamp("deadline"),
+  deadlineDetails: jsonb("deadline_details").$type<DeadlineDetails>(),
   // Opportunity timeline and funding metadata (issue #78). All nullable:
   // perks leave them empty.
   opensAt: timestamp("opens_at"),

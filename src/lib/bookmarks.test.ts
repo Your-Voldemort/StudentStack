@@ -54,6 +54,7 @@ describe("bookmark reads", () => {
     expect(await getSavedResources("user-1")).toEqual(saved);
     expect(fakeDb.methods(0)).toEqual(["select", "from", "innerJoin", "where", "orderBy"]);
     expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("checkoutConstraints");
+    expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("deadlineDetails");
   });
 
   it("checks whether a resource is approved", async () => {

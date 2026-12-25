@@ -170,6 +170,34 @@ its "Reject" button deletes. Then deploy the old code. Export the data before dr
 `resource_reports` or the `application_fee`, `submitter_fee_answer`, `hidden_reason` and
 `hidden_at` columns.
 
+### Deadline dates and times
+
+`resources.deadline` is a timestamp, but its clock time is real only when
+`resources.deadline_details` says so. The rules are in `src/lib/deadlines.ts`; use its helpers rather
+than formatting or comparing `deadline` yourself.
+
+| Precision | When | Shown as | Closes |
+| --- | --- | --- | --- |
+| `time` | The source gives a time and zone | Date, time and zone; a timed calendar event | At that instant |
+| `date` | The source gives a date only | Date; an all-day event | When the date has ended everywhere: 12:00 UTC the next day |
+| none (`NULL`) | Nobody has checked, including every older row | Same as `date`, marked "not confirmed" | Same as `date` |
+
+- **Adding a time:** on the resource form, enter the date, time and zone exactly as the official page
+  writes them, with its URL and the day you checked. Never work a time out from the stored timestamp.
+- **Time zones:** use a region (`America/New_York`), which handles daylight saving, or an offset if the
+  source gives one. EST and IST are refused because they mean several things. "Anywhere on Earth" is
+  `-12:00`.
+- **Curated programs:** set `deadlinePrecision` next to `deadline` in
+  `src/lib/flagship-opportunities.ts`. Remove it when you change the date without checking the time.
+- **Seeding** keeps details an admin confirmed for the same date, and drops them when a new cycle's
+  date arrives. Imported candidates never get a time automatically.
+- **Weekly email:** lists open deadlines from today (UTC) to seven days ahead.
+
+**Deploy:** apply migration `0017` before the new code, for the same reason as `0014` above. It only
+adds a column, so every existing deadline keeps its date and starts as not confirmed.
+**Roll back:** deploy the old code first; it ignores the column. Export it before running
+`ALTER TABLE "resources" DROP COLUMN "deadline_details";`.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

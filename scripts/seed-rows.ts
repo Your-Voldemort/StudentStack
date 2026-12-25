@@ -30,6 +30,7 @@ export function toResourceRow(r: NormalizedResource, categoryId: number, now: Da
     kind: r.kind ?? "perk",
     opensAt: r.opensAt ?? null,
     deadline: r.deadline ?? null,
+    deadlineDetails: r.deadlineDetails ?? null,
     recurrence: r.recurrence ?? null,
     amount: r.amount ?? null,
     provider: r.provider ?? null,
@@ -45,6 +46,12 @@ export function toResourceRow(r: NormalizedResource, categoryId: number, now: Da
 // #146, #147), and so are approved and hiddenReason: only admins
 // change them after a row is created, and a COALESCE would bring back facts
 // that an admin had cleared.
+const stored = schema.resources;
+// A seeded deadline is for the date an admin already confirmed (issue #142).
+const sameDeadlineDate = sql`${stored.deadlineDetails}->>'date' = coalesce(excluded."deadline_details"->>'date', to_char(excluded."deadline", 'YYYY-MM-DD'))`;
+// The two columns always move together: a new date never keeps old details.
+const keepDeadline = sql`excluded."deadline" is null or coalesce(${sameDeadlineDate}, false)`;
+
 export const RESOURCE_CONFLICT_SET = {
   name: sql`excluded."name"`,
   tagline: sql`excluded."tagline"`,
@@ -70,7 +77,8 @@ export const RESOURCE_CONFLICT_SET = {
   // backfilled only where still NULL (or 'perk'), like the fields above.
   kind: sql`CASE WHEN ${schema.resources.kind} = 'perk' THEN excluded."kind" ELSE ${schema.resources.kind} END`,
   opensAt: sql`COALESCE(excluded."opens_at", ${schema.resources.opensAt})`,
-  deadline: sql`COALESCE(excluded."deadline", ${schema.resources.deadline})`,
+  deadline: sql`CASE WHEN ${keepDeadline} THEN ${stored.deadline} ELSE excluded."deadline" END`,
+  deadlineDetails: sql`CASE WHEN ${keepDeadline} THEN ${stored.deadlineDetails} ELSE excluded."deadline_details" END`,
   recurrence: sql`COALESCE(${schema.resources.recurrence}, excluded."recurrence")`,
   amount: sql`COALESCE(${schema.resources.amount}, excluded."amount")`,
   provider: sql`COALESCE(${schema.resources.provider}, excluded."provider")`,

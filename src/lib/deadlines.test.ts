@@ -3,6 +3,10 @@ import {
   CLOSING_SOON_DAYS,
   CRITICAL_DAYS,
   URGENT_DAYS,
+  deadlineClosesAt,
+  deadlineInIndia,
+  deadlineNote,
+  deadlinePrecision,
   formatDeadline,
   isClosingSoon,
   isPastDeadline,
@@ -12,9 +16,11 @@ import {
 } from "./deadlines";
 import { buildIcsFeed, buildRssFeed, FEED_CACHE_CONTROL } from "./deadline-feeds";
 import type { Resource } from "./resources";
+import { instantsFor } from "./time-zones";
 
 const NOW = new Date("2026-10-08T12:00:00Z").getTime();
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 function makeResource(deadline: number | null): Resource {
   return {
@@ -43,31 +49,19 @@ function makeResource(deadline: number | null): Resource {
   };
 }
 
-describe("isPastDeadline", () => {
-  it("treats a deadline at or before now as past", () => {
-    expect(isPastDeadline(NOW - DAY, NOW)).toBe(true);
-    expect(isPastDeadline(NOW, NOW)).toBe(true);
-  });
-
-  it("treats a future deadline as not past", () => {
-    expect(isPastDeadline(NOW + DAY, NOW)).toBe(false);
-  });
+// How each precision looks once stored. A date without a confirmed time may
+// carry any clock time, depending on where it came from.
+const source = { sourceUrl: "https://example.com/dates", checkedOn: "2026-10-01" };
+const unknown = (iso: string) => ({ deadline: Date.parse(iso), deadlineDetails: null });
+const dateOnly = (date: string, clock = "00:00:00") => ({
+  deadline: Date.parse(`${date}T${clock}Z`),
+  deadlineDetails: { precision: "date" as const, date, ...source },
 });
-
-describe("isClosingSoon", () => {
-  it("is true for deadlines within the closing-soon window", () => {
-    expect(isClosingSoon(NOW + DAY, NOW)).toBe(true);
-    expect(isClosingSoon(NOW + CLOSING_SOON_DAYS * DAY, NOW)).toBe(true);
-  });
-
-  it("is false for deadlines beyond the window", () => {
-    expect(isClosingSoon(NOW + (CLOSING_SOON_DAYS + 1) * DAY, NOW)).toBe(false);
-  });
-
-  it("is false for past deadlines", () => {
-    expect(isClosingSoon(NOW - DAY, NOW)).toBe(false);
-  });
+const timed = (date: string, time: string, timeZone: string) => ({
+  deadline: instantsFor(date, time, timeZone)[0],
+  deadlineDetails: { precision: "time" as const, date, time, timeZone, ...source },
 });
+const at = (iso: string) => Date.parse(iso);
 
 describe("partitionDeadlines", () => {
   it("splits resources into closing-soon, upcoming, and past buckets", () => {
@@ -77,13 +71,13 @@ describe("partitionDeadlines", () => {
       makeResource(NOW + 3 * DAY),
       makeResource(NOW - 5 * DAY),
       makeResource(NOW + 30 * DAY),
-      makeResource(NOW - DAY),
+      makeResource(NOW - 2 * DAY),
       makeResource(NOW + DAY),
     ];
     const { closingSoon, upcoming, past } = partitionDeadlines(resources, NOW);
     expect(closingSoon.map((r) => r.deadline)).toEqual([NOW + DAY, NOW + 3 * DAY]);
     expect(upcoming.map((r) => r.deadline)).toEqual([NOW + 30 * DAY, NOW + 60 * DAY]);
-    expect(past.map((r) => r.deadline)).toEqual([NOW - 5 * DAY, NOW - DAY]);
+    expect(past.map((r) => r.deadline)).toEqual([NOW - 5 * DAY, NOW - 2 * DAY]);
   });
 
   it("ignores resources without a deadline", () => {
@@ -94,109 +88,103 @@ describe("partitionDeadlines", () => {
   });
 });
 
-describe("formatDeadline", () => {
-  it("formats as a short date", () => {
-    expect(formatDeadline(new Date("2026-12-25T00:00:00Z").getTime())).toBe("Dec 25, 2026");
-  });
+describe("a deadline without a confirmed time", () => {
+  const clocks = ["00:00:00", "12:00:00", "23:59:59"];
 
-  it("prints the UTC date, even when it's already the next day in IST (issue #118)", () => {
-    // 23:59 UTC on Oct 20 is 05:29 IST on Oct 21; the feeds call it Oct 20.
-    expect(formatDeadline(new Date("2026-10-20T23:59:59Z").getTime())).toBe("Oct 20, 2026");
-    // 18:30 UTC is IST midnight: still Oct 20 in UTC.
-    expect(formatDeadline(new Date("2026-10-20T18:30:00Z").getTime())).toBe("Oct 20, 2026");
-  });
-});
-
-const HOUR = 3_600_000;
-
-describe("relativeDeadline", () => {
-  it("describes future deadlines in days", () => {
-    expect(relativeDeadline(NOW + 5 * DAY, NOW)).toBe("in 5 days");
-    expect(relativeDeadline(NOW + DAY, NOW)).toBe("tomorrow");
-  });
-
-  it("describes past deadlines as closed", () => {
-    expect(relativeDeadline(NOW - 3 * DAY, NOW)).toBe("closed 3 days ago");
-    expect(relativeDeadline(NOW - DAY, NOW)).toBe("closed yesterday");
-    expect(relativeDeadline(NOW - (2 * DAY - 1), NOW)).toBe("closed yesterday");
-  });
-});
-
-// Issue #118: a deadline that passed within the last day rounded to 0 days
-// and read "today" under "Past deadlines".
-describe("relativeDeadline boundaries (issue #118)", () => {
-  it("never calls a passed deadline 'today'", () => {
-    for (const elapsed of [0, 1, HOUR / 2, 3 * HOUR, 11 * HOUR, 12 * HOUR, 23 * HOUR, DAY - 1]) {
-      const label = relativeDeadline(NOW - elapsed, NOW);
-      expect(label).toMatch(/^closed /);
-      expect(label).not.toMatch(/today|in 0/);
+  it("means the same day however it was stored, and never shows a time", () => {
+    for (const clock of clocks) {
+      for (const r of [unknown(`2026-10-20T${clock}Z`), dateOnly("2026-10-20", clock)]) {
+        expect(formatDeadline(r)).toBe("Oct 20, 2026");
+        expect(deadlineClosesAt(r)).toBe(at("2026-10-21T12:00:00Z"));
+      }
     }
+    expect(deadlinePrecision(unknown("2026-10-20T23:59:59Z"))).toBe("unknown");
+    expect(deadlineNote(unknown("2026-10-20T12:00:00Z"))).toMatch(/not confirmed/);
+    expect(deadlineNote(dateOnly("2026-10-20"))).toMatch(/a date but no closing time/);
   });
 
-  it("reads 'closed just now' at the exact deadline and within the first hour", () => {
-    expect(relativeDeadline(NOW, NOW)).toBe("closed just now");
-    expect(relativeDeadline(NOW - (HOUR - 1), NOW)).toBe("closed just now");
+  it("stays open until the date has ended everywhere", () => {
+    const r = unknown("2026-10-20T12:00:00Z");
+    // 23:59 on Oct 20 in UTC-12, then midnight there.
+    expect(isPastDeadline(r, at("2026-10-21T11:59:59Z"))).toBe(false);
+    expect(isPastDeadline(r, at("2026-10-21T12:00:00Z"))).toBe(true);
+    expect(urgencyTier(r, at("2026-10-21T11:59:59Z"))).toBe("critical");
+    expect(urgencyTier(r, at("2026-10-21T12:00:00Z"))).toBe("past");
   });
 
-  it("counts hours for the rest of the first day", () => {
-    expect(relativeDeadline(NOW - HOUR, NOW)).toBe("closed 1 hour ago");
-    expect(relativeDeadline(NOW - 3 * HOUR, NOW)).toBe("closed 3 hours ago");
-    expect(relativeDeadline(NOW - (DAY - 1), NOW)).toBe("closed 23 hours ago");
+  it.each([
+    ["2026-10-15T09:00:00Z", "in 5 days"],
+    ["2026-10-19T23:59:00Z", "tomorrow"],
+    ["2026-10-20T00:00:00Z", "today"],
+    ["2026-10-20T23:59:00Z", "today"],
+    ["2026-10-21T00:30:00Z", "may have just closed"],
+    ["2026-10-21T12:00:00Z", "closed yesterday"],
+    ["2026-10-23T00:00:00Z", "closed 3 days ago"],
+  ])("at %s reads “%s”", (now, label) => {
+    for (const clock of clocks) expect(relativeDeadline(unknown(`2026-10-20T${clock}Z`), at(now))).toBe(label);
   });
 
-  it("keeps the open-deadline wording just before the deadline", () => {
-    expect(relativeDeadline(NOW + 1, NOW)).toBe("today");
-    expect(relativeDeadline(NOW + 3 * HOUR, NOW)).toBe("today");
-  });
-
-  it("agrees with isPastDeadline at the boundary", () => {
-    expect(isPastDeadline(NOW, NOW)).toBe(true);
-    expect(relativeDeadline(NOW, NOW)).toMatch(/^closed /);
-    expect(isPastDeadline(NOW + 1, NOW)).toBe(false);
-    expect(relativeDeadline(NOW + 1, NOW)).not.toMatch(/^closed /);
-  });
-
-  it("labels a curated 12:00 UTC deadline the same across IST and UTC midnight", () => {
-    const deadline = new Date("2026-10-20T12:00:00Z").getTime();
-    // 00:30 IST on Oct 21 (still Oct 20 in UTC).
-    expect(relativeDeadline(deadline, new Date("2026-10-20T19:00:00Z").getTime())).toBe(
-      "closed 7 hours ago",
-    );
-    // 00:30 UTC on Oct 21 (06:00 IST): the reported "· today" case.
-    expect(relativeDeadline(deadline, new Date("2026-10-21T00:30:00Z").getTime())).toBe(
-      "closed 12 hours ago",
-    );
-    // A full day later in either zone.
-    expect(relativeDeadline(deadline, new Date("2026-10-21T12:00:00Z").getTime())).toBe(
-      "closed yesterday",
-    );
+  it("doesn't trust details that belong to another date", () => {
+    const moved = { ...dateOnly("2026-10-20"), deadline: at("2027-10-19T12:00:00Z") };
+    expect([deadlinePrecision(moved), formatDeadline(moved)]).toEqual(["unknown", "Oct 19, 2027"]);
+    const movedTime = { ...timed("2026-10-20", "17:00", "UTC"), deadline: at("2027-10-19T12:00:00Z") };
+    expect([deadlinePrecision(movedTime), formatDeadline(movedTime)]).toEqual(["unknown", "Oct 19, 2027"]);
   });
 });
 
-describe("urgencyTier (issue #80)", () => {
-  it("marks past deadlines as past", () => {
-    expect(urgencyTier(NOW - DAY, NOW)).toBe("past");
-    expect(urgencyTier(NOW, NOW)).toBe("past");
+describe("a deadline with a confirmed time", () => {
+  it("keeps the instant when India is already on the next day", () => {
+    const r = timed("2026-12-01", "23:59", "America/New_York");
+    expect(new Date(r.deadline).toISOString()).toBe("2026-12-02T04:59:00.000Z");
+    expect(formatDeadline(r)).toBe("Dec 1, 2026 at 11:59 PM (US Eastern time, UTC-5)");
+    expect(deadlineNote(r)).toBe("That is Dec 2, 2026 at 10:29 AM India time.");
+    expect(isPastDeadline(r, r.deadline - 1)).toBe(false);
+    expect(isPastDeadline(r, r.deadline)).toBe(true);
   });
 
-  it("marks deadlines within 3 days as critical", () => {
-    expect(urgencyTier(NOW + DAY, NOW)).toBe("critical");
-    expect(urgencyTier(NOW + CRITICAL_DAYS * DAY, NOW)).toBe("critical");
+  it("follows daylight saving on both sides of the change", () => {
+    const [before, after] = [timed("2026-10-31", "17:00", "America/New_York"), timed("2026-11-02", "17:00", "America/New_York")];
+    expect(new Date(before.deadline).toISOString()).toBe("2026-10-31T21:00:00.000Z");
+    expect(new Date(after.deadline).toISOString()).toBe("2026-11-02T22:00:00.000Z");
+    expect(formatDeadline(before)).toContain("5:00 PM (US Eastern time, UTC-4)");
+    expect(formatDeadline(after)).toContain("5:00 PM (US Eastern time, UTC-5)");
   });
 
-  it("marks deadlines within 7 days as urgent", () => {
-    expect(urgencyTier(NOW + (CRITICAL_DAYS + 1) * DAY, NOW)).toBe("urgent");
-    expect(urgencyTier(NOW + URGENT_DAYS * DAY, NOW)).toBe("urgent");
+  it("needs no conversion for a time already in India", () => {
+    const r = timed("2026-07-23", "23:59", "Asia/Kolkata");
+    expect(formatDeadline(r)).toBe("Jul 23, 2026 at 11:59 PM (India time, UTC+5:30)");
+    expect([deadlineNote(r), deadlineInIndia(r)]).toEqual([null, null]);
   });
 
-  it("marks deadlines within 14 days as closing-soon", () => {
-    expect(urgencyTier(NOW + (URGENT_DAYS + 1) * DAY, NOW)).toBe("closing-soon");
-    expect(urgencyTier(NOW + CLOSING_SOON_DAYS * DAY, NOW)).toBe("closing-soon");
+  it("counts down in hours, and never calls a passed deadline 'today' (issue #118)", () => {
+    const r = timed("2026-10-20", "18:00", "UTC");
+    const label = (ms: number) => relativeDeadline(r, r.deadline + ms);
+    expect(label(-5 * DAY)).toBe("in 5 days");
+    expect(label(-3 * HOUR)).toBe("in 3 hours");
+    expect(label(-1)).toBe("in less than an hour");
+    expect(label(0)).toBe("closed just now");
+    expect(label(HOUR)).toBe("closed 1 hour ago");
+    expect(label(DAY - 1)).toBe("closed 23 hours ago");
+    expect(label(DAY)).toBe("closed yesterday");
+    expect(label(3 * DAY)).toBe("closed 3 days ago");
   });
+});
 
-  it("marks anything further out as upcoming", () => {
-    expect(urgencyTier(NOW + (CLOSING_SOON_DAYS + 1) * DAY, NOW)).toBe("upcoming");
-    expect(urgencyTier(NOW + 90 * DAY, NOW)).toBe("upcoming");
+describe("urgencyTier and isClosingSoon (issue #80)", () => {
+  it.each([
+    [CRITICAL_DAYS, "critical"],
+    [CRITICAL_DAYS + 1, "urgent"],
+    [URGENT_DAYS, "urgent"],
+    [URGENT_DAYS + 1, "closing-soon"],
+    [CLOSING_SOON_DAYS, "closing-soon"],
+    [CLOSING_SOON_DAYS + 1, "upcoming"],
+    [-2, "past"],
+  ])("%i days away is %s, with or without a confirmed time", (days, tier) => {
+    const date = new Date(NOW + days * DAY).toISOString().slice(0, 10);
+    for (const r of [timed(date, "12:00", "UTC"), dateOnly(date), unknown(`${date}T23:59:59Z`)]) {
+      expect(urgencyTier(r, NOW)).toBe(tier);
+      expect(isClosingSoon(r, NOW)).toBe(!["upcoming", "past"].includes(tier));
+    }
   });
 });
 
@@ -331,7 +319,7 @@ describe("buildRssFeed (issue #80)", () => {
     const body = buildRssFeed(
       [
         makeFeedResource({ id: 1, deadline: NOW + 20 * DAY }),
-        makeFeedResource({ id: 2, deadline: NOW - DAY }),
+        makeFeedResource({ id: 2, deadline: NOW - 2 * DAY }),
         makeFeedResource({ id: 3, deadline: NOW + 2 * DAY }),
       ],
       { origin: FEED_ORIGIN, nowMs: NOW },
@@ -348,7 +336,6 @@ describe("buildRssFeed (issue #80)", () => {
     expect(body).toContain("<link>https://example.com/claim</link>");
     expect(body).toContain("Value: $5,000");
     expect(body).toContain("Provider: Example Foundation");
-    expect(body).toContain("<pubDate>");
   });
 
   it("escapes XML entities", () => {
@@ -358,6 +345,41 @@ describe("buildRssFeed (issue #80)", () => {
     );
     expect(body).toContain("Grant &lt;A&gt; &amp; B");
     expect(body).toContain("Say &quot;hi&quot; &lt;loud&gt;");
+  });
+});
+
+describe("feeds and deadline precision (issue #142)", () => {
+  const ics = (over: Partial<Resource>) => unfoldIcs(buildIcsFeed([makeFeedResource(over)], { origin: FEED_ORIGIN, nowMs: NOW }));
+  const rss = (over: Partial<Resource>, nowMs = NOW) => buildRssFeed([makeFeedResource(over)], { origin: FEED_ORIGIN, nowMs });
+
+  it("keeps a date without a time as an all-day event, however it was stored", () => {
+    for (const clock of ["00:00:00", "12:00:00", "23:59:59"]) {
+      for (const r of [unknown(`2026-12-01T${clock}Z`), dateOnly("2026-12-01", clock)]) {
+        expect(ics(r)).toContain("DTSTART;VALUE=DATE:20261201\r\n");
+        expect(ics(r)).not.toMatch(/DTSTART:\d/);
+        const xml = rss(r);
+        expect(xml).toContain("deadline 2026-12-01</title>");
+        expect(xml).toContain("Deadline: Dec 1, 2026.");
+        expect(xml).not.toContain("<pubDate>");
+        expect(xml.split("<item>")[1]).not.toMatch(/\d\d:\d\d|GMT/);
+      }
+    }
+    expect(ics(unknown("2026-12-01T12:00:00Z"))).toContain("Closing time not confirmed");
+  });
+
+  it("exports a confirmed time as the exact instant", () => {
+    const r = timed("2026-12-01", "23:59", "America/New_York");
+    expect(ics(r)).toContain("DTSTART:20261202T045900Z");
+    expect(ics(r)).toContain("which is Dec 2\\, 2026 at 10:29 AM India time");
+    expect(rss(r)).toContain("deadline 2026-12-01</title>");
+    expect(rss(r)).toContain("<pubDate>Wed, 02 Dec 2026 04:59:00 GMT</pubDate>");
+    expect(rss(r)).toContain("Dec 1, 2026 at 11:59 PM (US Eastern time, UTC-5)");
+  });
+
+  it("keeps a date-only item in RSS until the date has ended everywhere", () => {
+    const r = unknown("2026-10-20T00:00:00Z");
+    expect(rss(r, at("2026-10-21T11:59:00Z"))).toContain("<item>");
+    expect(rss(r, at("2026-10-21T12:00:00Z"))).not.toContain("<item>");
   });
 });
 
