@@ -63,7 +63,9 @@ test.describe('No credit card needed preset', () => {
 
   test('starts with the no-card filter, which visitors can remove', async ({ page }) => {
     await page.goto('/no-credit-card-needed');
-    await expect(page).toHaveTitle(/not needing a credit card \| StudentStack/);
+    await expect(page).toHaveTitle(
+      'Student offers listed as not needing a credit card | StudentStack'
+    );
     await expect(page.locator('h1')).toHaveText('Student offers listed as not needing a credit card');
     await expect(page.getByText('Offers recorded as not requiring a credit card to claim.')).toBeVisible();
 
