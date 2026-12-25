@@ -9,6 +9,7 @@ import { COST_LABELS, DURATION_LABELS, VERIFICATION_LABELS } from "@/lib/resourc
 import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
+import { ClaimGuideSection } from "@/components/resource/claim-guide";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
@@ -215,6 +216,8 @@ export default async function ResourcePage({
                 </DetailRow>
               ) : null}
             </dl>
+
+            <ClaimGuideSection slug={resource.slug} />
 
             {resource.tags.length > 0 ? (
               <div className="mb-12 flex flex-wrap gap-2">
