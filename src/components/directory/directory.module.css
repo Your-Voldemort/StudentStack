@@ -329,7 +329,8 @@
 
 @media (max-width: 900px) {
   .layout {
-    grid-template-columns: 1fr;
+    /* Not 1fr: that lets a wide child stretch the page past the screen. */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1053,6 +1054,7 @@ details[open] > summary .chevronIcon {
 
 .mobileSearch {
   flex: 1;
+  min-width: 0;
   background: #0d0d10;
   border: 1px solid var(--d-line);
   border-radius: 10px;
