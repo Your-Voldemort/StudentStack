@@ -37,7 +37,7 @@ export async function generateMetadata({
     threshold: 0.4,
     ignoreLocation: true,
   });
-  const count = applyFilters(resources, fullFilters(preset.filters), fuse).length;
+  const count = applyFilters(activeResources, fullFilters(preset.filters), fuse).length;
   return {
     title: `${preset.title} | StudentStack`,
     description: `${preset.description} ${count} resources currently match.`,
