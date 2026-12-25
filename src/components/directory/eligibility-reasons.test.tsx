@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MOCK_RESOURCES } from "@/lib/mock-data";
+import * as eligibilityRules from "@/lib/eligibility";
 import type { Resource } from "@/lib/resources";
 import { ResourceCard } from "./resource-card";
 
@@ -36,6 +37,17 @@ describe("eligibility reasons on a card", () => {
     ]);
     expect(container.textContent).toContain("Check the provider's official requirements.");
     expect(screen.getByRole("link", { name: "View offer" }).getAttribute("href")).toBe(resource.url);
+  });
+
+  it("shows a single reason without an empty expander", () => {
+    const only = { state: "match" as const, label: "Open to students in India" };
+    const spy = vi.spyOn(eligibilityRules, "explainEligibility").mockReturnValue([only]);
+    const container = renderCard({ country: "IN" });
+    spy.mockRestore();
+    expect(container.querySelector("details")).toBeNull();
+    expect(container.textContent).toContain("Matches: Open to students in India");
+    expect(container.textContent).not.toContain("0 more");
+    expect(container.textContent).toContain("Check the provider's official requirements.");
   });
 
   it("says a missing profile detail can't be checked", () => {

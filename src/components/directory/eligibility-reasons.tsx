@@ -26,6 +26,19 @@ function Reason({ reason }: { reason: EligibilityReason }) {
 // signal and must not appear here.
 export function EligibilityReasons({ resource, profile }: { resource: Resource; profile: EligibilityProfile }) {
   const [first, ...rest] = explainEligibility(resource, profile);
+  const reminder = <p>Based only on the profile you entered. Check the provider&apos;s official requirements.</p>;
+  if (rest.length === 0) {
+    return (
+      <div className={styles.reasons}>
+        <ul>
+          <li>
+            <Reason reason={first} />
+          </li>
+        </ul>
+        {reminder}
+      </div>
+    );
+  }
   return (
     <details className={styles.reasons}>
       <summary>
@@ -42,7 +55,7 @@ export function EligibilityReasons({ resource, profile }: { resource: Resource; 
           </li>
         ))}
       </ul>
-      <p>Based only on the profile you entered. Check the provider&apos;s official requirements.</p>
+      {reminder}
     </details>
   );
 }
