@@ -38,7 +38,7 @@ For optional notifications, configure `GMAIL_SENDER`, `GMAIL_APP_PASSWORD` (a Go
 - **Composable URL-synced filters** for category, opportunity kind, region (`IN` / `Global`), cost type, verification method, credit card requirement, duration, and tags.
 - **"Only what I'm eligible for"** — an accountless eligibility profile (country, state, degree level, year, field of study, and verification methods like `.edu` email, GitHub Student Pack, or student ID) saved in `localStorage` and synced across devices when signed in.
 - **"For you" personalized sort** — signed-in students can set their branch and year at `/onboarding` to rank relevant tools and age/year-eligible opportunities first without hiding anything.
-- **Curated preset pages** (`/[preset]`) for high-intent searches such as `/free-for-indian-students`, `/github-student-pack`, `/no-edu-needed`, `/ai-tools`, `/cloud-credits`, `/scholarships-for-indian-students`, `/open-source-programs`, and `/paid-internships-india`.
+- **Curated preset pages** (`/[preset]`) for high-intent searches such as `/free-for-indian-students`, `/github-student-pack`, `/no-edu-needed`, `/no-credit-card-needed`, `/ai-tools`, `/cloud-credits`, `/scholarships-for-indian-students`, `/open-source-programs`, and `/paid-internships-india`.
 - **Side-by-side comparisons** (`/compare` and `/compare/[set]`) comparing overlapping offers (cloud credits, AI coding assistants, design tools) across cost, verification, credit-card requirement, duration, region, and claim links.
 
 ### Opportunities & Deadlines

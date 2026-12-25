@@ -75,6 +75,20 @@ entry, open that page and then:
 
 The rules are in `src/lib/flagship-freshness.ts`.
 
+### Claim guides
+
+The "How to claim" sections on `/r/[slug]` come from `src/lib/claim-guides.ts`, keyed by
+resource slug. Resources without an entry show no section.
+
+- **Add or update:** follow the provider's official pages yourself, write only what they
+  say, link each page in `sources`, and set `checkedOn` to the day you checked. Do not use
+  forum posts, or another product's terms.
+- **Re-check:** after 180 days a guide shows an "out of date" notice. Compare every step and
+  note with its sources, then update `checkedOn`. A passing link-health check is not enough.
+- **Remove:** delete the entry if the offer ends or you can no longer confirm the steps.
+
+In the PR, list the sources and the date you checked for each guide.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

@@ -38,6 +38,16 @@ export const PRESETS: Preset[] = [
     filters: { verificationNeeded: ["none"] },
   },
   {
+    slug: "no-credit-card-needed",
+    label: "No credit card needed",
+    title: "Student offers listed as not needing a credit card",
+    // The field only records whether a card is asked for, so don't promise
+    // "no charges" or "no auto-renewal" here.
+    description:
+      "Offers recorded as not requiring a credit card to claim. Charges or renewals may still apply, so check the provider's terms.",
+    filters: { creditCardRequired: ["no"] },
+  },
+  {
     slug: "ai-tools",
     label: "AI tools",
     title: "Free and discounted AI tools for students",
