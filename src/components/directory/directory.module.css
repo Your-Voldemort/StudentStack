@@ -40,11 +40,14 @@
   --d-muted: #71717a;
 }
 
-/* Dialogs render in a portal on <body>, outside .root, so they don't inherit
-   the palette above and fell back to the global shadcn tokens (a light panel
-   on the dark directory). .dialog declares the palette itself (above) and
-   maps the shadcn tokens dialog.tsx and its contents use onto it. */
+/* Shared components and Tailwind utilities use the global shadcn tokens, which
+   follow the site theme and turned dark on these dark pages in light mode. Map
+   them onto the palette above. Dialogs render in a portal on <body>, outside
+   .root, so .dialog declares the palette and the mapping itself. */
+.root,
 .dialog {
+  --card: var(--d-surface);
+  --card-foreground: var(--d-ink);
   --popover: var(--d-surface);
   --popover-foreground: var(--d-ink);
   --foreground: var(--d-ink);
@@ -58,6 +61,9 @@
   --border: var(--d-line-hover);
   --input: var(--d-line-hover);
   --ring: var(--d-purple);
+}
+
+.dialog {
   /* Native selects, their option lists, and checkboxes follow the palette too. */
   color-scheme: dark;
   accent-color: var(--d-purple);

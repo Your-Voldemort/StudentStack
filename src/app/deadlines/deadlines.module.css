@@ -222,5 +222,5 @@
   white-space: nowrap;
   background: color-mix(in srgb, var(--d-purple-soft) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--d-purple-soft) 55%, transparent);
-  color: var(--d-purple-ink);
+  color: var(--d-purple-soft);
 }

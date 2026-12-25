@@ -303,7 +303,7 @@ export default async function ResourcePage({
                             <RatingStars value={review.rating} />
                             <span className="font-medium">Student</span>
                             {review.verifiedStudent ? (
-                              <span className="rounded-full border border-emerald-300 px-2 py-0.5 text-xs text-emerald-800 dark:border-emerald-700 dark:text-emerald-300">
+                              <span className="rounded-full border border-emerald-700 px-2 py-0.5 text-xs text-emerald-300">
                                 Verified student
                               </span>
                             ) : null}
