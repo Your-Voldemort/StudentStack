@@ -89,6 +89,31 @@ resource slug. Resources without an entry show no section.
 
 In the PR, list the sources and the date you checked for each guide.
 
+### Verification facts
+
+`resources.verification_details` holds what a provider's own page says about verifying as a
+student. Admins edit it under "Verification facts" on the resource form, and it shows on
+`/r/[slug]` and in the API as `verificationDetails`. The rules are in
+`src/lib/verification-details.ts`.
+
+- **Use the official page only.** Record its URL and the day you checked it. Never copy facts
+  from another provider, a forum, or the older `verificationNeeded` field, whose `none` value
+  only means that no requirement was found.
+- **Unknown is not "none".** Leave anything the page doesn't say blank. Use "Source says no
+  verification is required" only when it says exactly that.
+- **Email domains** belong to that one provider. `.edu` means any address ending that way;
+  `example.edu` means only that domain.
+- **Clear** the facts by setting the status to "Not reviewed".
+- **Seeding** adds the facts in `PILOT_VERIFICATION` to newly created rows only. It never
+  changes them on a row that exists, so enter those in `/admin`.
+- **Never collect** students' email addresses, IDs, or documents.
+
+**Deploy:** apply migration `0014` before the new code. Every resource query reads the new
+column, so without it the site falls back to sample data. Existing rows start as not reviewed.
+**Roll back:** deploy the old code first; it ignores the column. Only then, if you need to,
+export the column and run `ALTER TABLE "resources" DROP COLUMN "verification_details";`. Dropping
+it deletes the facts admins entered.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 
@@ -96,6 +121,25 @@ For schema changes, `pnpm db:generate` creates migration files under `drizzle/`.
 Review those files before using `pnpm db:migrate` to apply them to your development
 database. `pnpm db:check` checks generated migration consistency; it is not a
 database connectivity test. `pnpm db:studio` opens the database browser.
+
+### Submission limits and batch review
+
+Two separate limits apply to `/submit`: five offers waiting for review, and 10 attempts per
+account in 60 minutes (`src/lib/submission-limit.ts`).
+
+- **What counts:** a send that passes the form's own checks. Typos don't use an attempt. All
+  10 can be used at once, and the count starts over 60 minutes after the first.
+- **Storage:** one row per account in `submission_attempts`, overwritten in place and updated
+  in a single statement, so parallel requests share one count. Apply the migration before
+  deploying the code.
+- **If the database fails:** the submission is refused with a "try again" message.
+- **No IP limit:** the app can't tell whether forwarding headers come from a trusted proxy on
+  every host, so it doesn't use them. Submitting needs an account, and IP addresses are not stored.
+
+`/admin/submissions` groups waiting submissions by domain. `www.example.com` counts as
+`example.com`; any other subdomain is separate. An admin previews up to 25, picks which to
+reject, and confirms. Approved offers, reports, and anything sent after the preview are never
+touched. The counts are context for the reviewer, not a verdict.
 
 ## Verify a change
 

@@ -5,11 +5,13 @@ import Link from "next/link";
 import { getAllResources, getAllResourceSlugs, getResourceBySlug, type Resource } from "@/lib/resources";
 import { getSiteUrl } from "@/lib/site";
 import { relativeTime } from "@/lib/format";
-import { COST_LABELS, DURATION_LABELS, VERIFICATION_LABELS } from "@/lib/resource-labels";
+import { COST_LABELS, DURATION_LABELS } from "@/lib/resource-labels";
+import { verificationSummary } from "@/lib/verification-details";
 import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
 import { ClaimGuideSection } from "@/components/resource/claim-guide";
+import { VerificationFacts } from "@/components/resource/verification-facts";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
@@ -203,7 +205,11 @@ export default async function ResourcePage({
                 </Link>
               </DetailRow>
               <DetailRow label="Eligibility">
-                {resource.verificationNeeded ? VERIFICATION_LABELS[resource.verificationNeeded] ?? "Check offer eligibility" : "Check offer eligibility"}
+                {resource.verificationDetails ? (
+                  <a href="#verification" className="hover:underline">{verificationSummary(resource)}</a>
+                ) : (
+                  verificationSummary(resource) ?? "Check offer eligibility"
+                )}
               </DetailRow>
               {resource.duration ? <DetailRow label="Duration">{DURATION_LABELS[resource.duration] ?? resource.duration}</DetailRow> : null}
               {resource.creditCardRequired !== null ? (
@@ -216,6 +222,8 @@ export default async function ResourcePage({
                 </DetailRow>
               ) : null}
             </dl>
+
+            <VerificationFacts details={resource.verificationDetails} />
 
             <ClaimGuideSection slug={resource.slug} />
 
