@@ -660,6 +660,23 @@ export async function countPendingByUser(userId: string): Promise<number> {
   return Number(row?.count ?? 0);
 }
 
+export type ContributorHistory = { approved: number; pending: number };
+
+/** Context for reviewers (issue #148): how many offers each student has live and waiting. */
+export async function getContributorHistory(userIds: string[]): Promise<Map<string, ContributorHistory>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      userId: resources.submittedBy,
+      approved: sql<string>`count(*) filter (where ${resources.approved})`,
+      pending: sql<string>`count(*) filter (where not ${resources.approved})`,
+    })
+    .from(resources)
+    .where(inArray(resources.submittedBy, [...new Set(userIds)]))
+    .groupBy(resources.submittedBy);
+  return new Map(rows.map((r) => [r.userId ?? "", { approved: Number(r.approved), pending: Number(r.pending) }]));
+}
+
 // Matches on urlMatchKey(): ignores case, protocol, a leading "www.", the
 // #fragment, and trailing slashes, so "http://www.Figma.com/education/" and
 // "https://figma.com/education" are the same offer. The SQL below mirrors
