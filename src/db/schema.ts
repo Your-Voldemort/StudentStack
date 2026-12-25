@@ -30,6 +30,29 @@ export type ResourceEligibility = {
   fields?: string[]; // e.g. ["CS", "ECE"]
 };
 
+export type VerificationRequirement =
+  | "academic_email"
+  | "third_party_check"
+  | "student_id"
+  | "enrollment_document"
+  | "github_education";
+
+// What an official source says about verifying for an offer (issue #144).
+// A missing optional field means "not confirmed", never "no restriction".
+export type VerificationDetails = {
+  outcome: "required" | "not_required";
+  // Set only when there are two or more requirements: "all" are needed
+  // together, or "any" one of them is enough.
+  match?: "all" | "any";
+  // Empty when verification is required but the source doesn't say how.
+  requirements: VerificationRequirement[];
+  verifier?: string; // e.g. "SheerID"
+  emailDomains?: string[]; // "example.edu" exactly, or ".edu" for any address ending in it
+  note?: string;
+  sourceUrl: string;
+  checkedOn: string; // YYYY-MM-DD
+};
+
 export const RESOURCE_KIND_VALUES = [
   "perk",
   "scholarship",
@@ -83,6 +106,9 @@ export const resources = pgTable("resources", {
   verificationNeeded: text("verification_needed", {
     enum: ["none", "edu_email", "github_student_pack", "student_id"],
   }),
+  // Reviewed facts from an official source. NULL = not reviewed. Never filled
+  // in from verificationNeeded, whose "none" is only a guess (issue #144).
+  verificationDetails: jsonb("verification_details").$type<VerificationDetails>(),
   creditCardRequired: boolean("credit_card_required"),
   duration: text("duration", {
     enum: ["one_time", "one_year", "while_student", "lifetime"],

@@ -89,6 +89,31 @@ resource slug. Resources without an entry show no section.
 
 In the PR, list the sources and the date you checked for each guide.
 
+### Verification facts
+
+`resources.verification_details` holds what a provider's own page says about verifying as a
+student. Admins edit it under "Verification facts" on the resource form, and it shows on
+`/r/[slug]` and in the API as `verificationDetails`. The rules are in
+`src/lib/verification-details.ts`.
+
+- **Use the official page only.** Record its URL and the day you checked it. Never copy facts
+  from another provider, a forum, or the older `verificationNeeded` field, whose `none` value
+  only means that no requirement was found.
+- **Unknown is not "none".** Leave anything the page doesn't say blank. Use "Source says no
+  verification is required" only when it says exactly that.
+- **Email domains** belong to that one provider. `.edu` means any address ending that way;
+  `example.edu` means only that domain.
+- **Clear** the facts by setting the status to "Not reviewed".
+- **Seeding** adds the facts in `PILOT_VERIFICATION` to newly created rows only. It never
+  changes them on a row that exists, so enter those in `/admin`.
+- **Never collect** students' email addresses, IDs, or documents.
+
+**Deploy:** apply migration `0014` before the new code. Every resource query reads the new
+column, so without it the site falls back to sample data. Existing rows start as not reviewed.
+**Roll back:** deploy the old code first; it ignores the column. Only then, if you need to,
+export the column and run `ALTER TABLE "resources" DROP COLUMN "verification_details";`. Dropping
+it deletes the facts admins entered.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

@@ -99,6 +99,13 @@
       "when": 1798213519260,
       "tag": "0013_submission_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798221462678,
+      "tag": "0014_verification_details",
+      "breakpoints": true
     }
   ]
 }
