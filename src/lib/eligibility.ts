@@ -60,46 +60,121 @@ function sameText(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-function meetsVerification(r: Pick<Resource, "verificationNeeded">, p: EligibilityProfile): boolean {
-  switch (r.verificationNeeded) {
-    case "edu_email":
-      return Boolean(p.hasEduEmail);
-    case "github_student_pack":
-      return Boolean(p.hasGithubPack);
-    case "student_id":
-      return Boolean(p.hasStudentId);
-    default:
-      return true; // "none" or not reviewed yet
-  }
-}
-
 function meetsRegion(r: Pick<Resource, "region" | "regions" | "regionLocked">, country: string): boolean {
   if (country === "IN") return worksInIndia(r);
   if (r.region === "IN" || r.regions.includes("IN")) return r.regions.includes(country) || !r.regionLocked;
   return !r.regionLocked || r.regions.includes(country);
 }
 
-// "Only what I'm eligible for". Checks verification, region, and the
-// structured eligibility rules from #78. A rule only excludes a resource
-// when both the resource and the profile have a value for it.
-export function isEligible(
-  r: Pick<Resource, "verificationNeeded" | "region" | "regions" | "regionLocked" | "eligibility">,
-  p: EligibilityProfile,
-): boolean {
-  if (!meetsVerification(r, p)) return false;
-  if (p.country && !meetsRegion(r, p.country)) return false;
+// What one comparison between a resource and a profile showed (issue #140):
+//   match     — a stated requirement matches what the student entered
+//   attention — a stated requirement doesn't match, or isn't confirmed
+//   unknown   — the resource or the profile lacks the detail to compare
+export type EligibilityReason = {
+  state: "match" | "attention" | "unknown";
+  label: string;
+};
 
-  const e = r.eligibility;
-  if (!e) return true;
-  if (e.countries?.length && p.country && !e.countries.some((c) => sameText(c, p.country))) return false;
-  if (e.states?.length && p.state && !e.states.some((s) => sameText(s, p.state as string))) return false;
-  if (e.levels?.length && p.level && !e.levels.includes(p.level)) return false;
-  if (e.minYear && p.year && p.year < e.minYear) return false;
-  if (e.fields?.length && p.field && p.field !== "Other") {
-    const mine = canonicalField(p.field);
-    if (!e.fields.some((f) => canonicalField(f) === mine)) return false;
+type EligibilityCheck = EligibilityReason & {
+  /** The "Only what I'm eligible for" toggle hides the resource. */
+  excludes?: boolean;
+};
+
+type EligibilityResource = Pick<
+  Resource,
+  "verificationNeeded" | "region" | "regions" | "regionLocked" | "eligibility"
+>;
+
+const VERIFICATION_CHECKS = {
+  edu_email: { flag: "hasEduEmail", label: "a .edu or college email" },
+  github_student_pack: { flag: "hasGithubPack", label: "GitHub Student Pack" },
+  student_id: { flag: "hasStudentId", label: "a student ID" },
+} as const;
+
+function checkVerification(r: EligibilityResource, p: EligibilityProfile): EligibilityCheck {
+  if (r.verificationNeeded === "none") return { state: "unknown", label: "No student verification listed" };
+  const check = r.verificationNeeded ? VERIFICATION_CHECKS[r.verificationNeeded] : undefined;
+  if (!check) return { state: "unknown", label: "Verification method not reviewed yet" };
+  if (p[check.flag]) return { state: "match", label: `You said you have ${check.label}` };
+  // The profile only stores ticked boxes, so a missing flag can mean "no" or
+  // "didn't answer". The filter treats both as no; the wording must not.
+  return { state: "attention", label: `Requires ${check.label}, not confirmed in your profile`, excludes: true };
+}
+
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+function checkCountry(r: EligibilityResource, country: string): EligibilityCheck {
+  if (!country) return { state: "unknown", label: "Country not provided" };
+  const name = countryNames.of(country) ?? country;
+  const listed = r.eligibility?.countries?.length ? r.eligibility.countries : null;
+  const isListed = listed?.some((c) => sameText(c, country)) ?? false;
+  if (!meetsRegion(r, country) || (listed && !isListed)) {
+    return { state: "attention", label: `Not listed as open to students in ${name}`, excludes: true };
   }
-  return true;
+  if (isListed || r.regions.includes(country) || (country === "IN" && r.region === "IN")) {
+    return { state: "match", label: `Open to students in ${name}` };
+  }
+  return { state: "unknown", label: "No country limit listed" };
+}
+
+const levelNames = new Map(ELIGIBILITY_LEVEL_OPTIONS);
+
+// The structured rules from #78. A rule only excludes a resource when both
+// the resource and the profile have a value for it.
+function checkRules(e: Resource["eligibility"], p: EligibilityProfile): EligibilityCheck[] {
+  const checks: EligibilityCheck[] = [];
+  if (e?.states?.length) {
+    const { state } = p;
+    if (!state) checks.push({ state: "unknown", label: "State not provided" });
+    else if (e.states.some((s) => sameText(s, state))) checks.push({ state: "match", label: `Open to students in ${state}` });
+    else checks.push({ state: "attention", label: `Limited to ${e.states.join(", ")}`, excludes: true });
+  }
+  if (e?.levels?.length) {
+    const names = e.levels.map((l) => levelNames.get(l) ?? l).join(", ");
+    if (!p.level) checks.push({ state: "unknown", label: "Degree level not provided" });
+    else if (e.levels.includes(p.level)) checks.push({ state: "match", label: `Open to degree level: ${levelNames.get(p.level)}` });
+    else checks.push({ state: "attention", label: `For degree level: ${names}`, excludes: true });
+  }
+  if (e?.minYear) {
+    if (!p.year) checks.push({ state: "unknown", label: "Study year not provided" });
+    else if (p.year >= e.minYear) checks.push({ state: "match", label: `Open from study year ${e.minYear}` });
+    else checks.push({ state: "attention", label: `Requires year ${e.minYear} or later`, excludes: true });
+  }
+  if (e?.fields?.length) {
+    const names = e.fields.join(", ");
+    const mine = p.field ? canonicalField(p.field) : null;
+    if (!mine) checks.push({ state: "unknown", label: "Field of study not provided" });
+    else if (p.field === "Other") checks.push({ state: "unknown", label: `Check your field of study: ${names}` });
+    else if (e.fields.some((f) => canonicalField(f) === mine)) checks.push({ state: "match", label: "Open to your field of study" });
+    else checks.push({ state: "attention", label: `Limited to fields: ${names}`, excludes: true });
+  }
+  // Rules the profile has no question for: show them, never compare them.
+  if (e?.maxAge) checks.push({ state: "unknown", label: `Check the age limit: ${e.maxAge}` });
+  if (e?.gender) checks.push({ state: "unknown", label: `Check the gender requirement: ${e.gender}` });
+  if (e?.incomeCapInr) {
+    checks.push({ state: "unknown", label: `Check the family income limit: ₹${e.incomeCapInr.toLocaleString("en-IN")}` });
+  }
+  if (checks.length === 0) checks.push({ state: "unknown", label: "No level, year, or field requirements listed" });
+  return checks;
+}
+
+function runChecks(r: EligibilityResource, p: EligibilityProfile): EligibilityCheck[] {
+  return [checkVerification(r, p), checkCountry(r, p.country), ...checkRules(r.eligibility, p)];
+}
+
+// "Only what I'm eligible for". Passing means nothing listed rules the
+// student out, not that they qualify.
+export function isEligible(r: EligibilityResource, p: EligibilityProfile): boolean {
+  return !runChecks(r, p).some((check) => check.excludes);
+}
+
+const REASON_ORDER = { attention: 0, match: 1, unknown: 2 } as const;
+
+/** Why isEligible() decided what it did, most useful reason first. */
+export function explainEligibility(r: EligibilityResource, p: EligibilityProfile): EligibilityReason[] {
+  return runChecks(r, p)
+    .map(({ state, label }) => ({ state, label }))
+    .sort((a, b) => REASON_ORDER[a.state] - REASON_ORDER[b.state]);
 }
 
 // Tolerates anything found in localStorage or sent by a client.
