@@ -198,6 +198,41 @@ adds a column, so every existing deadline keeps its date and starts as not confi
 **Roll back:** deploy the old code first; it ignores the column. Export it before running
 `ALTER TABLE "resources" DROP COLUMN "deadline_details";`.
 
+### Deadline watch
+
+Twice a week, the `/api/cron/ingest-resources` job also reads the official pages in
+`src/lib/deadline-watch/watchlist.ts` and compares each deadline sentence with the last good one. A
+change waits on `/admin/deadline-watch`. **It never edits a date, status, feed or file by itself.**
+It shares the ingestion schedule (Mondays and Thursdays, 04:00 UTC) because hosting plans limit how
+many cron jobs a project can have.
+
+**Adding a page.** Only add a provider's own public page for a program we already list. Open it and
+check that it states one full date, with the year, after a fixed label. Copy that label exactly.
+Leave out pages with no year, several rounds under one label, a sign-in, a PDF, or a date that only
+appears with JavaScript. Never add a link that someone submitted.
+
+**What a check does**
+
+| Result | Meaning | Last good text |
+| --- | --- | --- |
+| Baseline | First successful read, or a new address in the list | Saved. No alert |
+| Unchanged | Same sentence, ignoring case and spacing | Kept |
+| Changed | A different sentence with one full date | Replaced in the same step that queues the change |
+| Inconclusive | Blocked, failed, or not exactly one full date | Kept, and tried again next run |
+
+If saving fails, nothing is stored and the next run finds the change again. Overlapping runs take
+turns, and the same text is never queued twice.
+
+**Reviewing.** Open the official page and compare it yourself; the quoted text is evidence, not an
+instruction. If the date is right, edit the listing and enter a time only with its zone. For a curated
+program, also update `deadline`, `deadlinePrecision` and `verifiedOn` in
+`src/lib/flagship-opportunities.ts`. Then mark the item as reviewed. Dismiss it if nothing needs to
+change. If a page stays inconclusive, fix its label or remove it from the list.
+
+**Deploy:** apply migration `0018` before the new code. It adds two tables and changes no existing one.
+**Roll back:** deploy the old code, then drop `deadline_observations` and `deadline_watch_sources` if
+you no longer need the review history.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

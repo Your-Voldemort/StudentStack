@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { FlagshipRefreshList } from "@/components/admin/flagship-refresh-list";
 import { FLAGSHIP_OPPORTUNITIES } from "@/lib/flagship-opportunities";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
+import { countPendingObservations } from "@/lib/deadline-watch/store";
 import { countOpenReports } from "@/lib/report-store";
 import { getAllResources, getPendingSubmissions, isOldReportRow } from "@/lib/resources";
 import { feeAnswerText } from "@/lib/submissions";
@@ -47,11 +48,12 @@ async function getSubmitterEmails(ids: (string | null)[]): Promise<Map<string, s
 }
 
 export default async function AdminDashboard() {
-  const [resources, [pending, submitterEmails], maxVerified, openReports] = await Promise.all([
+  const [resources, [pending, submitterEmails], maxVerified, openReports, deadlineChanges] = await Promise.all([
     getAllResources(),
     getPendingSubmissions().then(async (list) => [list, await getSubmitterEmails(list.map((p) => p.submittedBy))] as const),
     getLastVerifiedAt(),
     countOpenReports(),
+    countPendingObservations(),
   ]);
 
   const counts = { active: 0, expired: 0, broken: 0 } as Record<string, number>;
@@ -69,6 +71,9 @@ export default async function AdminDashboard() {
           <span>{pending.length} waiting for review</span>
           <Link href="/admin/reports" className="underline">
             {openReports} open report{openReports === 1 ? "" : "s"}
+          </Link>
+          <Link href="/admin/deadline-watch" className="underline">
+            {deadlineChanges} deadline change{deadlineChanges === 1 ? "" : "s"} to check
           </Link>
           <span className="text-muted-foreground">
             Last link check: {maxVerified ? new Date(maxVerified).toLocaleString() : "never"}

@@ -271,7 +271,7 @@ Triggered every Monday and Thursday at `04:00 UTC` (requires `Authorization: Bea
 | **Vendor Watch** | Official student pages (AWS, Azure, Google Cloud, Figma, Adobe, Microsoft 365) monitored for text changes |
 | **Apify Actors** *(when `APIFY_TOKEN` is set)* | Scholarships, hackathons, Unstop listings, and Internshala internships |
 
-Upstream commit SHAs and fingerprints are tracked in `ingestion_sources` so unchanged sources are skipped. Candidates are deduplicated against existing resources, expired deadlines are dropped, and new or updated items enter `/admin/ingestion` for human approval.
+Upstream commit SHAs and fingerprints are tracked in `ingestion_sources` so unchanged sources are skipped. The same job also checks a short list of official pages for changed deadlines and queues any change on `/admin/deadline-watch` for a person to review. Candidates are deduplicated against existing resources, expired deadlines are dropped, and new or updated items enter `/admin/ingestion` for human approval.
 
 ### Link-Health & Flagship Freshness (`/api/cron/link-health`)
 

@@ -31,7 +31,8 @@ describe("ResourceForm verification facts", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Add the official page.");
-    expect(document.activeElement).toBe(alert);
+    // Focus moves in an effect, just after the message appears.
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(verifier.value).toBe("UNiDAYS");
   });
 

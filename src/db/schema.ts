@@ -306,6 +306,41 @@ export const resourceReports = pgTable(
   (t) => [uniqueIndex("resource_reports_open_idx").on(t.resourceId, t.kind).where(sql`outcome is null`)],
 ).enableRLS();
 
+// Deadline watch (issue #143): the last good deadline text on each official page
+// in src/lib/deadline-watch/watchlist.ts, and how the last check went.
+export const deadlineWatchSources = pgTable("deadline_watch_sources", {
+  slug: text("slug").primaryKey(),
+  url: text("url").notNull(),
+  baselineText: text("baseline_text"),
+  baselineAt: timestamp("baseline_at", { withTimezone: true }),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  lastOutcome: text("last_outcome", { enum: ["baseline", "unchanged", "changed", "inconclusive"] }),
+  lastProblem: text("last_problem"),
+  lastProblemText: text("last_problem_text"),
+}).enableRLS();
+
+// A changed deadline text waiting for an admin. Not an ingestion candidate:
+// approving one of those creates a listing, and this must never do that.
+export const deadlineObservations = pgTable(
+  "deadline_observations",
+  {
+    id: serial("id").primaryKey(),
+    slug: text("slug").notNull(),
+    resourceId: integer("resource_id").references(() => resources.id, { onDelete: "set null" }),
+    url: text("url").notNull(),
+    previousText: text("previous_text").notNull(),
+    currentText: text("current_text").notNull(),
+    parsedDate: text("parsed_date").notNull(), // YYYY-MM-DD
+    statesTime: boolean("states_time").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    status: text("status", { enum: ["pending", "reviewed", "dismissed"] }).notNull().default("pending"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("deadline_observations_pending_idx").on(t.slug, t.currentText).where(sql`status = 'pending'`)],
+).enableRLS();
+
 export const clickEvents = pgTable("click_events", {
   id: serial("id").primaryKey(),
   resourceId: integer("resource_id")
