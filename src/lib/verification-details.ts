@@ -1,6 +1,7 @@
 import type { VerificationDetails, VerificationRequirement } from "@/db/schema";
 import type { Resource } from "@/lib/resources";
 import { VERIFICATION_LABELS } from "@/lib/resource-labels";
+import { isCheckedDate, isOfficialSourceUrl } from "@/lib/source-facts";
 
 // Source-backed verification facts for an offer (issue #144). NULL means
 // nobody has reviewed them. That is different from outcome "not_required",
@@ -50,23 +51,6 @@ export type ParsedVerification =
   | { ok: true; value: VerificationDetails | null | undefined }
   | { ok: false; errors: string[] };
 
-function isHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-
-function isPastOrToday(value: string, now: Date): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false;
-  // "Today" for an admin can be up to 14 hours ahead of UTC.
-  return date.getTime() <= now.getTime() + 14 * 3_600_000;
-}
-
 /** Validates the admin form's verification fields. Rejects bad input instead of dropping it. */
 export function parseVerificationDetails(formData: FormData, now = new Date()): ParsedVerification {
   if (!formData.has("verificationOutcome")) return { ok: true, value: undefined };
@@ -115,10 +99,10 @@ export function parseVerificationDetails(formData: FormData, now = new Date()): 
   const badDomain = emailDomains.find((d) => !DOMAIN.test(d));
   if (badDomain) errors.push(`“${badDomain.slice(0, 60)}” is not an email domain. Use example.edu or .edu.`);
   if (note.length > 300) errors.push("Keep the verification note under 300 characters.");
-  if (sourceUrl.length > 500 || !isHttpsUrl(sourceUrl)) {
+  if (!isOfficialSourceUrl(sourceUrl)) {
     errors.push("Add the official page these facts come from, starting with https://.");
   }
-  if (!isPastOrToday(checkedOn, now)) errors.push("Add the date you checked the source. It can't be in the future.");
+  if (!isCheckedDate(checkedOn, now)) errors.push("Add the date you checked the source. It can't be in the future.");
   if (errors.length) return { ok: false, errors };
 
   return {

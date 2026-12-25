@@ -122,6 +122,26 @@ column, so without it the site falls back to sample data. Existing rows start as
 export the column and run `ALTER TABLE "resources" DROP COLUMN "verification_details";`. Dropping
 it deletes the facts admins entered.
 
+### Checkout requirements
+
+`resources.checkout_constraints` holds what a provider's own page says about the account or store
+region, or the currency, needed to pay. Admins edit it under "Checkout requirements" on the resource
+form. It shows on `/r/[slug]`, in "My list", and in the API as `checkoutConstraints`. The rules are
+in `src/lib/checkout-constraints.ts`.
+
+- **Not availability.** `regions`, `regionLocked` and `eligibility.countries` say where an offer is
+  open. Never fill one in from the other. Checkout facts never hide an offer; a student whose profile
+  country differs only sees a "Can't check" line.
+- **Official page only,** with its URL and the day you checked it, separately for region and currency.
+  A price shown in one currency is not a rule that you must pay in it.
+- **Blank means not reviewed.** Set a part to "Not reviewed" to clear it.
+- **Never** suggest changing an account's region or getting around a provider's rules in a note.
+- **Seeding** adds `PILOT_CHECKOUT` to newly created rows only and never changes an existing one.
+
+**Deploy:** apply migration `0015` before the new code, for the same reason as `0014` above.
+**Roll back:** deploy the old code first, then, if you need to, export the column and run
+`ALTER TABLE "resources" DROP COLUMN "checkout_constraints";`.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

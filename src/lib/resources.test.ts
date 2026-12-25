@@ -152,9 +152,10 @@ describe("with a database", () => {
   });
 
   it("selects the verification facts and keeps a legacy row unreviewed", async () => {
-    fakeDb.queue([row({ verificationNeeded: "none", verificationDetails: null })]);
+    fakeDb.queue([row({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null })]);
     const [legacy] = await getAllResources();
-    expect(legacy).toMatchObject({ verificationNeeded: "none", verificationDetails: null });
+    expect(legacy).toMatchObject({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null });
+    expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("checkoutConstraints");
     expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("verificationDetails");
   });
 

@@ -127,6 +127,30 @@ export default function ApiDocsPage() {
                 <Code>example.edu</Code> means only that domain.
               </li>
             </ul>
+            <h3 className="text-base font-semibold">Checkout fields</h3>
+            <p className="text-sm">
+              <Code>checkoutConstraints</Code> holds what the provider&apos;s own page says about paying. It is separate
+              from <Code>region</Code>, <Code>regions</Code> and <Code>regionLocked</Code>, which say where the offer is
+              available. <Code>null</Code> or a missing part means nobody has reviewed it, not that there is no
+              requirement.
+            </p>
+            <Block>{`"checkoutConstraints": {
+  "account": { "rule": "countries", "countries": ["DE", "AT"], "sourceUrl": "https://…", "checkedOn": "2026-12-26" },
+  "currency": { "currencies": ["EUR"], "sourceUrl": "https://…", "checkedOn": "2026-12-26" }
+}`}</Block>
+            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+              <li>
+                <Code>account.rule</Code>: <Code>countries</Code> if the account or store region must be one of{" "}
+                <Code>countries</Code> (ISO 3166-1 codes), or <Code>study_country</Code> if it must match the country the
+                student studies in.
+              </li>
+              <li>
+                <Code>currency.currencies</Code>: ISO 4217 codes, any one of which is accepted.
+              </li>
+              <li>
+                Each part can have a <Code>note</Code>, and always has its own source and checked date.
+              </li>
+            </ul>
           </section>
 
           <section className="mb-10 flex flex-col gap-4" aria-labelledby="one-heading">

@@ -11,6 +11,7 @@ import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
 import { ClaimGuideSection } from "@/components/resource/claim-guide";
+import { CheckoutNote } from "@/components/resource/checkout-note";
 import { VerificationFacts } from "@/components/resource/verification-facts";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
@@ -223,6 +224,8 @@ export default async function ResourcePage({
                 </DetailRow>
               ) : null}
             </dl>
+
+            <CheckoutNote constraints={resource.checkoutConstraints} />
 
             <VerificationFacts details={resource.verificationDetails} />
 

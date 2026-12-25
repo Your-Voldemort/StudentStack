@@ -53,6 +53,23 @@ export type VerificationDetails = {
   checkedOn: string; // YYYY-MM-DD
 };
 
+export type SourcedFact = {
+  note?: string;
+  sourceUrl: string;
+  checkedOn: string; // YYYY-MM-DD
+};
+
+// Provider-stated checkout requirements (issue #146), each with its own
+// source. A missing part means "not reviewed", never "no requirement".
+export type CheckoutConstraints = {
+  account?: SourcedFact &
+    (
+      | { rule: "countries"; countries: string[] } // ISO 3166-1 alpha-2; any one of them
+      | { rule: "study_country" } // must match the country the student studies in
+    );
+  currency?: SourcedFact & { currencies: string[] }; // ISO 4217; any one of them
+};
+
 export const RESOURCE_KIND_VALUES = [
   "perk",
   "scholarship",
@@ -109,6 +126,9 @@ export const resources = pgTable("resources", {
   // Reviewed facts from an official source. NULL = not reviewed. Never filled
   // in from verificationNeeded, whose "none" is only a guess (issue #144).
   verificationDetails: jsonb("verification_details").$type<VerificationDetails>(),
+  // Account region or currency needed to pay. NULL = not reviewed. Separate
+  // from regions / regionLocked, which say where the offer is available.
+  checkoutConstraints: jsonb("checkout_constraints").$type<CheckoutConstraints>(),
   creditCardRequired: boolean("credit_card_required"),
   duration: text("duration", {
     enum: ["one_time", "one_year", "while_student", "lifetime"],

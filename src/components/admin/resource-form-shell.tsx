@@ -38,7 +38,7 @@ export function ResourceFormShell({
       {children}
       {state.errors.length > 0 && (
         <div ref={alertRef} role="alert" tabIndex={-1} className="rounded border border-red-600 px-3 py-3 text-sm">
-          <p className="font-medium">Not saved. Fix the verification facts and try again:</p>
+          <p className="font-medium">Not saved. Fix these and try again:</p>
           <ul className="mt-1 list-disc pl-5">
             {state.errors.map((error) => (
               <li key={error}>{error}</li>

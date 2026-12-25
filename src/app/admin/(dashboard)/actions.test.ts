@@ -31,6 +31,17 @@ const stored = {
   checkedOn: "2026-12-25",
 };
 
+const checkout = {
+  checkoutAccountRule: "countries",
+  checkoutCountries: "de",
+  checkoutAccountSourceUrl: "https://example.com/account",
+  checkoutAccountCheckedOn: "2026-12-25",
+  checkoutCurrencyRule: "",
+};
+const storedCheckout = {
+  account: { rule: "countries", countries: ["DE"], sourceUrl: "https://example.com/account", checkedOn: "2026-12-25" },
+};
+
 function form(over: Record<string, string> = {}) {
   const fd = new FormData();
   const fields = { name: "Offer", description: "Details", url: "https://example.com", categoryId: "1", costType: "free", verificationNeeded: "none", status: "active", ...over };
@@ -68,6 +79,26 @@ describe.each(cases)("%s verification facts", (_name, method, save) => {
   it("saves valid facts and leaves the older field as entered", async () => {
     await expect(save(form(facts))).rejects.toThrow("NEXT_REDIRECT:/admin");
     expect(written()).toMatchObject({ verificationDetails: stored, verificationNeeded: "none" });
+  });
+
+  it("saves and clears checkout requirements without touching availability", async () => {
+    await expect(save(form({ ...checkout, region: "IN" }))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written()).toMatchObject({ checkoutConstraints: storedCheckout, region: "IN", eligibility: null });
+    expect(written()).not.toHaveProperty("regions");
+    expect(written()).not.toHaveProperty("regionLocked");
+    fakeDb.reset();
+    await expect(save(form({ ...checkout, checkoutAccountRule: "" }))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written().checkoutConstraints).toBeNull();
+    fakeDb.reset();
+    await expect(save(form())).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written().checkoutConstraints).toBeUndefined();
+  });
+
+  it("reports verification and checkout problems together and writes nothing", async () => {
+    const result = await save(form({ ...facts, ...checkout, verificationSourceUrl: "", checkoutCountries: "UK" }));
+    expect(result.errors).toHaveLength(2);
+    expect(result.errors[1]).toContain("“UK” is not a code we know");
+    expect(fakeDb.queries).toHaveLength(0);
   });
 
   it("clears the facts, or leaves them alone when the form didn't include them", async () => {

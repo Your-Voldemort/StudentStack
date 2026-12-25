@@ -1,5 +1,6 @@
 import type { Resource } from "@/lib/resources";
 import type { VerificationDetails, VerificationRequirement } from "@/db/schema";
+import { checkoutRegionDiffers } from "@/lib/checkout-constraints";
 import { worksInIndia } from "@/lib/directory-filters";
 
 // Accountless eligibility profile (issue #84). Lives in localStorage first
@@ -89,7 +90,7 @@ type EligibilityCheck = EligibilityReason & {
 
 type EligibilityResource = Pick<
   Resource,
-  "verificationNeeded" | "verificationDetails" | "region" | "regions" | "regionLocked" | "eligibility"
+  "verificationNeeded" | "verificationDetails" | "checkoutConstraints" | "region" | "regions" | "regionLocked" | "eligibility"
 >;
 
 const VERIFICATION_CHECKS = {
@@ -230,7 +231,15 @@ function checkRules(e: Resource["eligibility"], p: EligibilityProfile): Eligibil
 }
 
 function runChecks(r: EligibilityResource, p: EligibilityProfile): EligibilityCheck[] {
-  return [checkVerification(r, p), checkCountry(r, p.country), ...checkRules(r.eligibility, p)];
+  // Informs only (issue #146). Checkout region is not availability, so it must
+  // never set `excludes`.
+  const checkout = checkoutRegionDiffers(r.checkoutConstraints, p.country);
+  return [
+    checkVerification(r, p),
+    checkCountry(r, p.country),
+    ...(checkout ? [{ state: "unknown" as const, label: checkout }] : []),
+    ...checkRules(r.eligibility, p),
+  ];
 }
 
 // "Only what I'm eligible for". Passing means nothing listed rules the

@@ -1,5 +1,6 @@
 import type { Category, Resource } from "./resources";
 import { FLAGSHIP_OPPORTUNITIES } from "./flagship-opportunities";
+import { pilotCheckout } from "./checkout-constraints";
 import { pilotVerification } from "./verification-details";
 
 export const MOCK_CATEGORIES: Category[] = [
@@ -354,4 +355,5 @@ for (const [i, f] of FLAGSHIP_OPPORTUNITIES.entries()) {
 
 for (const resource of MOCK_RESOURCES) {
   resource.verificationDetails = pilotVerification(resource.slug);
+  resource.checkoutConstraints = pilotCheckout(resource.slug);
 }

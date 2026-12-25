@@ -9,7 +9,7 @@
 // creditCardRequired, duration) are backfilled only where currently NULL so
 // manual /admin corrections survive a re-seed, and status is left untouched
 // so link-health verdicts (broken/expired) are preserved. verificationDetails
-// is never changed on an existing row. The rules are in seed-rows.ts.
+// and checkoutConstraints are never changed on an existing row. The rules are in seed-rows.ts.
 import { sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { normalizeAll } from "./normalize-data";

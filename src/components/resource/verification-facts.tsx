@@ -1,12 +1,6 @@
 import type { VerificationDetails } from "@/db/schema";
+import { formatCheckedDate } from "@/lib/source-facts";
 import { requirementLabel } from "@/lib/verification-details";
-
-const checkedDate = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -33,7 +27,7 @@ export function VerificationFacts({ details }: { details: VerificationDetails | 
         Student verification
       </h2>
       <p className="mb-4 text-sm text-(--d-ink-secondary)">
-        Source checked on <time dateTime={checkedOn}>{checkedDate.format(new Date(`${checkedOn}T00:00:00Z`))}</time>
+        Source checked on <time dateTime={checkedOn}>{formatCheckedDate(checkedOn)}</time>
       </p>
       {outcome === "not_required" ? (
         <p>The official source says no student verification is required.</p>

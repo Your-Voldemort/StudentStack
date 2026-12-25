@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, isNotNull, lte, sql, type SQL } from "driz
 import { db, schema } from "@/db";
 import { MOCK_CATEGORIES, MOCK_RESOURCES } from "./mock-data";
 import { normalizePagination, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./pagination";
-import type { ResourceEligibility, VerificationDetails } from "@/db/schema";
+import type { CheckoutConstraints, ResourceEligibility, VerificationDetails } from "@/db/schema";
 import { urlMatchKey } from "./submissions";
 import { matchesApiFilters, type ApiFilters } from "./api-filters";
 
@@ -53,6 +53,9 @@ export type Resource = {
   verificationNeeded: "none" | "edu_email" | "github_student_pack" | "student_id" | null;
   // Source-backed verification facts (issue #144); null when not reviewed.
   verificationDetails?: VerificationDetails | null;
+  // Account region or currency needed at checkout (issue #146); null when not
+  // reviewed. Says nothing about where the offer is available.
+  checkoutConstraints?: CheckoutConstraints | null;
   creditCardRequired: boolean | null;
   duration: "one_time" | "one_year" | "while_student" | "lifetime" | null;
   deadline: number | null;
@@ -105,6 +108,7 @@ const resourceColumns = {
   costType: resources.costType,
   verificationNeeded: resources.verificationNeeded,
   verificationDetails: resources.verificationDetails,
+  checkoutConstraints: resources.checkoutConstraints,
   creditCardRequired: resources.creditCardRequired,
   duration: resources.duration,
   deadline: resources.deadline,

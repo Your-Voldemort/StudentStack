@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useOptimistic, useTransition } from "react";
 import { StatusPills } from "@/components/bookmarks/status-pills";
+import type { CheckoutConstraints } from "@/db/schema";
+import { checkoutSummary } from "@/lib/checkout-constraints";
 import { BOOKMARK_STATUSES, BOOKMARK_STATUS_LABELS, type BookmarkStatus } from "@/lib/bookmark-status";
 import styles from "@/components/home/brand.module.css";
 import { removeBookmark, saveBookmark } from "./actions";
@@ -15,6 +17,7 @@ export type MyListItem = {
   url: string | null;
   hasStaticClaimUrl: boolean;
   deadline: number | null;
+  checkoutConstraints?: CheckoutConstraints | null;
   resourceStatus: "active" | "expired" | "broken";
   status: BookmarkStatus;
   savedAt: number;
@@ -82,6 +85,14 @@ export function MyListClient({ items }: { items: MyListItem[] }) {
                         </a>
                       )}
                     </p>
+                    {checkoutSummary(item.checkoutConstraints) && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Checkout: {checkoutSummary(item.checkoutConstraints)}{" "}
+                        <Link href={`/r/${item.slug}#checkout`} className="underline">
+                          Source and date<span className="sr-only"> for {item.name}</span>
+                        </Link>
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <StatusPills name={item.name} value={item.status} onChange={(next) => change(item.resourceId, next)} />
