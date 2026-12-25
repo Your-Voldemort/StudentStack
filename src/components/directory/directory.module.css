@@ -900,6 +900,76 @@ details[open] > summary .chevronIcon {
   flex: none;
 }
 
+.reasons {
+  color: var(--d-ink-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.reasons summary,
+.reasons li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.reasons summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+
+.reasons summary::-webkit-details-marker {
+  display: none;
+}
+
+.reasons summary:focus-visible {
+  outline: 2px solid var(--d-purple);
+  outline-offset: 2px;
+}
+
+.reasons summary > svg,
+.reasons li > svg {
+  margin-top: 2px;
+}
+
+.reasonsMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reasonsMore svg {
+  width: 14px;
+  height: 14px;
+}
+
+.reasons[open] .reasonsMore svg {
+  transform: rotate(180deg);
+}
+
+.reasons ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.reasonMatch {
+  color: var(--d-green);
+}
+
+.reasonAttention {
+  color: var(--d-purple-soft);
+}
+
+.reasonUnknown {
+  color: var(--d-muted);
+}
+
 .cardFoot {
   display: flex;
   align-items: center;
