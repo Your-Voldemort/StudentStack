@@ -186,7 +186,7 @@ describe("GET /api/cron/link-health", () => {
       { id: 8, deadline, recurrence: "annual, opens Feb", status: "active" },
     ]);
     expect(updates[0]).toMatchObject({ id: 7, set: { status: "expired" } });
-    expect(updates[1]).toMatchObject({ id: 8, set: { deadline: null } });
+    expect(updates[1]).toMatchObject({ id: 8, set: { deadline: null, deadlineDetails: null } });
     expect(updates[1].set).not.toHaveProperty("status");
   });
 

@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getResourcesForSlugs, type Resource } from "@/lib/resources";
 import { COMPARISON_SETS, getComparisonSet, orderForSet } from "@/lib/comparisons";
-import { COST_LABELS, DURATION_LABELS, VERIFICATION_LABELS } from "@/lib/resource-labels";
+import { COST_LABELS, DURATION_LABELS } from "@/lib/resource-labels";
+import { verificationSummary } from "@/lib/verification-details";
 import { getSiteUrl } from "@/lib/site";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { passFontVariables } from "@/lib/fonts";
@@ -43,7 +44,7 @@ const COLUMNS: Column[] = [
   { label: "Cost type", value: (r) => COST_LABELS[r.costType] },
   {
     label: "Verification",
-    value: (r) => (r.verificationNeeded ? VERIFICATION_LABELS[r.verificationNeeded] : "Not reviewed"),
+    value: (r) => verificationSummary(r) ?? "Not reviewed",
   },
   {
     label: "Credit card",

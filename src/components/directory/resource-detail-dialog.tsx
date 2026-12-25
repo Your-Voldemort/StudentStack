@@ -12,14 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import type { Resource } from "@/lib/resources";
 import { relativeTime } from "@/lib/format";
+import { verificationSummary } from "@/lib/verification-details";
 import { ReportBrokenLink } from "./report-broken-link";
-
-const VERIFICATION_LABELS: Record<string, string> = {
-  none: "No verification required",
-  edu_email: ".edu university email",
-  github_student_pack: "GitHub Student Developer Pack",
-  student_id: "Student ID upload",
-};
 
 const DURATION_LABELS: Record<string, string> = {
   one_time: "One-time perk",
@@ -49,6 +43,7 @@ export function ResourceDetailDialog({
   onTagClick?: (tag: string) => void;
 }) {
   const verifiedStr = relativeTime(resource.lastVerifiedAt);
+  const verification = verificationSummary(resource);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -85,10 +80,10 @@ export function ResourceDetailDialog({
             <div className="font-semibold text-foreground/90 uppercase tracking-wider text-[11px]">
               Eligibility & terms
             </div>
-            {resource.verificationNeeded && (
+            {verification && (
               <div className="flex items-center gap-2 text-muted-foreground">
                 <ShieldCheck className="size-3.5 text-primary shrink-0" />
-                <span>Verification: <strong className="text-foreground">{VERIFICATION_LABELS[resource.verificationNeeded] ?? resource.verificationNeeded}</strong></span>
+                <span>Verification: <strong className="text-foreground">{verification}</strong></span>
               </div>
             )}
             {resource.creditCardRequired !== null && (

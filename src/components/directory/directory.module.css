@@ -38,13 +38,17 @@
   --d-ink: #111418;
   --d-ink-secondary: #27272a;
   --d-muted: #71717a;
+  --d-green: #15803d;
 }
 
-/* Dialogs render in a portal on <body>, outside .root, so they don't inherit
-   the palette above and fell back to the global shadcn tokens (a light panel
-   on the dark directory). .dialog declares the palette itself (above) and
-   maps the shadcn tokens dialog.tsx and its contents use onto it. */
+/* Shared components and Tailwind utilities use the global shadcn tokens, which
+   follow the site theme and turned dark on these dark pages in light mode. Map
+   them onto the palette above. Dialogs render in a portal on <body>, outside
+   .root, so .dialog declares the palette and the mapping itself. */
+.root,
 .dialog {
+  --card: var(--d-surface);
+  --card-foreground: var(--d-ink);
   --popover: var(--d-surface);
   --popover-foreground: var(--d-ink);
   --foreground: var(--d-ink);
@@ -58,6 +62,9 @@
   --border: var(--d-line-hover);
   --input: var(--d-line-hover);
   --ring: var(--d-purple);
+}
+
+.dialog {
   /* Native selects, their option lists, and checkboxes follow the palette too. */
   color-scheme: dark;
   accent-color: var(--d-purple);
@@ -329,7 +336,8 @@
 
 @media (max-width: 900px) {
   .layout {
-    grid-template-columns: 1fr;
+    /* Not 1fr: that lets a wide child stretch the page past the screen. */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -837,6 +845,14 @@ details[open] > summary .chevronIcon {
   color: var(--d-ink);
 }
 
+.verifiedStudent {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--d-green);
+}
+
 .gotItRow {
   font-size: 0.75rem;
   font-weight: 600;
@@ -898,6 +914,76 @@ details[open] > summary .chevronIcon {
   height: 14px;
   color: var(--d-muted);
   flex: none;
+}
+
+.reasons {
+  color: var(--d-ink-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.reasons summary,
+.reasons li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.reasons summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+
+.reasons summary::-webkit-details-marker {
+  display: none;
+}
+
+.reasons summary:focus-visible {
+  outline: 2px solid var(--d-purple);
+  outline-offset: 2px;
+}
+
+.reasons summary > svg,
+.reasons li > svg {
+  margin-top: 2px;
+}
+
+.reasonsMore {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reasonsMore svg {
+  width: 14px;
+  height: 14px;
+}
+
+.reasons[open] .reasonsMore svg {
+  transform: rotate(180deg);
+}
+
+.reasons ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.reasonMatch {
+  color: var(--d-green);
+}
+
+.reasonAttention {
+  color: var(--d-purple-soft);
+}
+
+.reasonUnknown {
+  color: var(--d-muted);
 }
 
 .cardFoot {
@@ -983,6 +1069,7 @@ details[open] > summary .chevronIcon {
 
 .mobileSearch {
   flex: 1;
+  min-width: 0;
   background: #0d0d10;
   border: 1px solid var(--d-line);
   border-radius: 10px;

@@ -37,6 +37,18 @@ describe("presets", () => {
   });
 });
 
+describe("no-edu-needed preset", () => {
+  it("still follows the older field only, whatever has been reviewed", () => {
+    const { filters } = getPreset("no-edu-needed")!;
+    expect(filters).toEqual({ verificationNeeded: ["none"] });
+    const list: Resource[] = [
+      { ...offer(1, null), verificationNeeded: "none" as const },
+      { ...offer(2, null), verificationNeeded: "edu_email" as const, verificationDetails: { outcome: "not_required" as const, requirements: [], sourceUrl: "https://example.com", checkedOn: "2026-12-25" } },
+    ];
+    expect(applyFilters(list, fullFilters(filters), new Fuse(list, { keys: ["name"] })).map((r) => r.id)).toEqual([1]);
+  });
+});
+
 describe("no-credit-card-needed preset (issue #138)", () => {
   const preset = getPreset("no-credit-card-needed")!;
   const matches = (resources: Resource[]) =>

@@ -6,7 +6,7 @@
 // collapsing non-India regions to "Global".
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { ResourceEligibility } from "../src/db/schema";
+import type { DeadlineDetails, ResourceEligibility } from "../src/db/schema";
 import { FLAGSHIP_OPPORTUNITIES } from "../src/lib/flagship-opportunities";
 import { applyFlagship } from "./flagship";
 import { normalizeStudentResources, type RawStudentResources } from "./student-resources";
@@ -52,6 +52,7 @@ export type NormalizedResource = {
   kind?: "perk" | "scholarship" | "fellowship" | "internship" | "mentorship" | "program";
   opensAt?: Date | null;
   deadline?: Date | null;
+  deadlineDetails?: DeadlineDetails | null;
   recurrence?: string | null;
   amount?: string | null;
   provider?: string | null;

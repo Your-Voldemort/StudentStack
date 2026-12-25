@@ -1,8 +1,9 @@
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { MOCK_CATEGORIES, MOCK_RESOURCES } from "./mock-data";
 import { normalizePagination, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./pagination";
-import type { ResourceEligibility } from "@/db/schema";
+import { deadlineStillOpen } from "./deadline-sql";
+import type { ApplicationFee, CheckoutConstraints, DeadlineDetails, ResourceEligibility, VerificationDetails } from "@/db/schema";
 import { urlMatchKey } from "./submissions";
 import { matchesApiFilters, type ApiFilters } from "./api-filters";
 
@@ -51,9 +52,20 @@ export type Resource = {
   regionLocked: boolean;
   costType: "free" | "discount" | "stipend" | "scholarship" | "credits" | "trial";
   verificationNeeded: "none" | "edu_email" | "github_student_pack" | "student_id" | null;
+  // Source-backed verification facts (issue #144); null when not reviewed.
+  verificationDetails?: VerificationDetails | null;
+  // Account region or currency needed at checkout (issue #146); null when not
+  // reviewed. Says nothing about where the offer is available.
+  checkoutConstraints?: CheckoutConstraints | null;
+  // Source-backed application fee (issue #147); null when not reviewed, which
+  // does not mean free to apply.
+  applicationFee?: ApplicationFee | null;
   creditCardRequired: boolean | null;
   duration: "one_time" | "one_year" | "while_student" | "lifetime" | null;
+  // Only its UTC date is meaningful unless deadlineDetails confirms a time;
+  // use the helpers in deadlines.ts (issue #142).
   deadline: number | null;
+  deadlineDetails?: DeadlineDetails | null;
   // Phase 1 deadline display fields (issue #80). Optional — most rows
   // predate them. `amount` is the prize/value line ("$5,000", "Full tuition"),
   // `provider` the organization behind the offer, and `recurrence` the cycle
@@ -102,9 +114,13 @@ const resourceColumns = {
   regionLocked: resources.regionLocked,
   costType: resources.costType,
   verificationNeeded: resources.verificationNeeded,
+  verificationDetails: resources.verificationDetails,
+  checkoutConstraints: resources.checkoutConstraints,
+  applicationFee: resources.applicationFee,
   creditCardRequired: resources.creditCardRequired,
   duration: resources.duration,
   deadline: resources.deadline,
+  deadlineDetails: resources.deadlineDetails,
   opensAt: resources.opensAt,
   recurrence: resources.recurrence,
   amount: resources.amount,
@@ -181,7 +197,7 @@ function apiFilterConditions(f: ApiFilters, now: Date): SQL[] {
     conditions.push(
       eq(resources.status, "active"),
       isNotNull(resources.deadline),
-      gte(resources.deadline, now),
+      deadlineStillOpen(now),
       lte(resources.deadline, f.deadlineBefore),
     );
   }
@@ -588,7 +604,18 @@ export type PendingSubmission = {
   categoryName: string;
   submittedBy: string | null;
   createdAt: Date;
+  submitterFeeAnswer?: "yes" | "no" | "unknown" | null;
+  tags?: string[];
 };
+
+// Hidden listings are also unapproved, but they were reviewed already and
+// live on /admin/reports (issue #147).
+const waitingForReview = and(eq(resources.approved, false), isNull(resources.hiddenReason));
+
+/** Before #147, reports were stored as unapproved resources. They must never be published. */
+export function isOldReportRow(row: Pick<PendingSubmission, "submittedBy" | "tags">): boolean {
+  return !row.submittedBy && Boolean(row.tags?.includes("report"));
+}
 
 export async function getPendingSubmissions(): Promise<PendingSubmission[]> {
   if (!hasDatabase()) return [];
@@ -604,11 +631,13 @@ export async function getPendingSubmissions(): Promise<PendingSubmission[]> {
         region: resources.region,
         categoryName: categories.name,
         submittedBy: resources.submittedBy,
+        submitterFeeAnswer: resources.submitterFeeAnswer,
+        tags: resources.tags,
         createdAt: resources.createdAt,
       })
       .from(resources)
       .innerJoin(categories, eq(resources.categoryId, categories.id))
-      .where(eq(resources.approved, false))
+      .where(waitingForReview)
       .orderBy(desc(resources.createdAt));
   } catch (error) {
     console.warn("[StudentStack DB] getPendingSubmissions query failed:", error instanceof Error ? error.message : error);
@@ -622,7 +651,7 @@ export async function getPendingSubmissionsCount(): Promise<number> {
     const [row] = await db
       .select({ count: sql<number>`count(*)` })
       .from(resources)
-      .where(eq(resources.approved, false));
+      .where(waitingForReview);
     return Number(row?.count ?? 0);
   } catch {
     return 0;
@@ -656,8 +685,25 @@ export async function countPendingByUser(userId: string): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
     .from(resources)
-    .where(and(eq(resources.submittedBy, userId), eq(resources.approved, false)));
+    .where(and(eq(resources.submittedBy, userId), waitingForReview));
   return Number(row?.count ?? 0);
+}
+
+export type ContributorHistory = { approved: number; pending: number };
+
+/** Context for reviewers (issue #148): how many offers each student has live and waiting. */
+export async function getContributorHistory(userIds: string[]): Promise<Map<string, ContributorHistory>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      userId: resources.submittedBy,
+      approved: sql<string>`count(*) filter (where ${resources.approved})`,
+      pending: sql<string>`count(*) filter (where not ${resources.approved} and ${resources.hiddenReason} is null)`,
+    })
+    .from(resources)
+    .where(inArray(resources.submittedBy, [...new Set(userIds)]))
+    .groupBy(resources.submittedBy);
+  return new Map(rows.map((r) => [r.userId ?? "", { approved: Number(r.approved), pending: Number(r.pending) }]));
 }
 
 // Matches on urlMatchKey(): ignores case, protocol, a leading "www.", the

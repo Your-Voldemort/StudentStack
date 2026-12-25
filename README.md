@@ -43,7 +43,7 @@ For optional notifications, configure `GMAIL_SENDER`, `GMAIL_APP_PASSWORD` (a Go
 
 ### Opportunities & Deadlines
 - **Opportunities alongside perks** — every resource carries a `kind` (`perk`, `scholarship`, `fellowship`, `internship`, `mentorship`, `program`) plus optional opening date, deadline, recurrence, funding amount, provider, and structured eligibility rules.
-- **Deadlines hub & feeds** — browse upcoming and past cutoffs at `/deadlines`, subscribe to the global calendar (`/deadlines.ics`) or RSS feed (`/deadlines.rss`), or generate a private per-user `/u/<token>/deadlines.ics` feed of saved offers from `/my-list`.
+- **Deadlines hub & feeds** — browse upcoming and past cutoffs at `/deadlines`, subscribe to the global calendar (`/deadlines.ics`) or RSS feed (`/deadlines.rss`), or generate a private per-user `/u/<token>/deadlines.ics` feed of saved offers from `/my-list`. A closing time appears only when an official source confirms it, with its time zone; every other deadline is shown as a date.
 - **Weekly email digest** — sent every Friday via [Resend](https://resend.com/) with newly added offers and deadlines closing in the next 7 days, complete with HMAC-signed and RFC 8058 one-click unsubscribe support.
 
 ### Student Workspace & Community
@@ -229,7 +229,7 @@ Open [http://localhost:3000](http://localhost:3000).
   ```text
   /directory?q=github&category=development-tools&region=Global&cost=free
   ```
-- **Eligibility Filtering**: Click **Set my eligibility** above the results to filter out offers whose country, state, degree level, minimum year, field of study, or verification requirements do not match your profile.
+- **Eligibility Filtering**: Click **Set my eligibility** above the results to filter out offers whose country, state, degree level, minimum year, field of study, or verification requirements do not match your profile. Verification covers a school email (with an optional domain such as `ox.ac.uk`), GitHub Student Pack, a student ID, or proof of enrollment.
 - **Personalized Ranking**: Sign in and visit `/onboarding` to set your branch and year of study. The directory will default to the **For you** sort, boosting offers relevant to your discipline.
 - **Compare Offers**: Visit `/compare` (or click **Compare side by side** on a resource page) to view structured comparison tables defined in [`src/lib/comparisons.ts`](src/lib/comparisons.ts).
 
@@ -277,7 +277,7 @@ Upstream commit SHAs and fingerprints are tracked in `ingestion_sources` so unch
 
 Triggered every Monday at `03:00 UTC`:
 
-1. **Deadline Rollover**: Marks non-recurring resources with passed deadlines as `expired`, or clears passed deadlines on recurring programs so their *"Opens again ~…"* cycle indicator remains accurate.
+1. **Deadline Rollover**: A confirmed time passes at that instant; a deadline with only a date passes once the date has ended everywhere (12:00 UTC the next day). Marks non-recurring resources with passed deadlines as `expired`, or clears passed deadlines on recurring programs so their *"Opens again ~…"* cycle indicator remains accurate.
 2. **URL Verification**: Checks every eligible static claim URL, 25 at a time (`HEAD` with `GET` fallback and SSRF protection). Each check has one of three outcomes:
    - **Healthy** (2xx): restores a `broken` resource to `active` and updates its verified date.
    - **Broken** (404/410): two consecutive runs mark the resource `broken`. A failed URL never sets `expired`.

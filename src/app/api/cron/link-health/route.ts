@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     .select({
       id: schema.resources.id,
       deadline: schema.resources.deadline,
+      deadlineDetails: schema.resources.deadlineDetails,
       recurrence: schema.resources.recurrence,
       status: schema.resources.status,
     })
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
       and(
         eq(schema.resources.approved, true),
         ne(schema.resources.status, "expired"),
+        // Wide on purpose: deadlineRollover() applies the exact rule.
         lt(schema.resources.deadline, rolloverNow),
       ),
     );
@@ -42,7 +44,7 @@ export async function GET(request: Request) {
     else deadlinesRolledOver++;
     await db
       .update(schema.resources)
-      .set(rollover.action === "expire" ? { status: "expired", updatedAt: rolloverNow } : { deadline: null, updatedAt: rolloverNow })
+      .set(rollover.action === "expire" ? { status: "expired", updatedAt: rolloverNow } : { deadline: null, deadlineDetails: null, updatedAt: rolloverNow })
       .where(eq(schema.resources.id, row.id));
   }
 

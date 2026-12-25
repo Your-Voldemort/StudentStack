@@ -1,3 +1,4 @@
+import type { DeadlineDetails } from "@/db/schema";
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   checkUrl,
@@ -383,11 +384,26 @@ describe('link-health.ts', () => {
 
 describe("deadlineRollover (issue #83)", () => {
   const now = Date.UTC(2026, 9, 20);
-  const past = new Date(now - 86_400_000);
+  const past = new Date(now - 2 * 86_400_000);
   const future = new Date(now + 86_400_000);
 
   it("expires a past one-off deadline", () => {
     expect(deadlineRollover({ deadline: past, recurrence: null, status: "active" }, now)).toEqual({ action: "expire" });
+  });
+
+  it("waits for a date to end everywhere, but closes a confirmed time at once (issue #142)", () => {
+    const row = { recurrence: null, status: "active" as const };
+    const noon = new Date("2026-10-20T12:00:00Z");
+    const roll = (deadlineDetails: DeadlineDetails | null, now: string) =>
+      deadlineRollover({ ...row, deadline: noon, deadlineDetails }, Date.parse(now));
+    expect(roll(null, "2026-10-20T12:00:01Z")).toBeNull();
+    expect(roll(null, "2026-10-21T11:59:59Z")).toBeNull();
+    expect(roll(null, "2026-10-21T12:00:00Z")).toEqual({ action: "expire" });
+    const source = { date: "2026-10-20", sourceUrl: "https://example.com", checkedOn: "2026-10-01" };
+    expect(roll({ precision: "date", ...source }, "2026-10-21T11:59:59Z")).toBeNull();
+    const exact: DeadlineDetails = { precision: "time", time: "08:00", timeZone: "America/New_York", ...source };
+    expect(roll(exact, "2026-10-20T11:59:59Z")).toBeNull();
+    expect(roll(exact, "2026-10-20T12:00:01Z")).toEqual({ action: "expire" });
   });
 
   it("clears a past deadline that recurs", () => {

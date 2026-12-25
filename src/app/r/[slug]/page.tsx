@@ -5,15 +5,23 @@ import Link from "next/link";
 import { getAllResources, getAllResourceSlugs, getResourceBySlug, type Resource } from "@/lib/resources";
 import { getSiteUrl } from "@/lib/site";
 import { relativeTime } from "@/lib/format";
-import { COST_LABELS, DURATION_LABELS, VERIFICATION_LABELS } from "@/lib/resource-labels";
+import { COST_LABELS, DURATION_LABELS } from "@/lib/resource-labels";
+import { deadlineNote, deadlinePrecision, formatDeadline, hasDeadline } from "@/lib/deadlines";
+import { SourceLine } from "@/components/resource/source-line";
+import { verificationSummary } from "@/lib/verification-details";
 import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
 import { ClaimGuideSection } from "@/components/resource/claim-guide";
+import { FeeNote } from "@/components/resource/fee-note";
+import { ReportBrokenLink } from "@/components/directory/report-broken-link";
+import { CheckoutNote } from "@/components/resource/checkout-note";
+import { VerificationFacts } from "@/components/resource/verification-facts";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
 import { ReviewForm } from "@/components/reviews/review-form";
+import { VerifiedStudentBadge } from "@/components/reviews/verified-student-badge";
 import { HelpfulButton, HelpfulVotesProvider } from "@/components/reviews/helpful-votes";
 import { getRatingSummary, getResourceReviews } from "@/lib/reviews";
 import { getGotItCount } from "@/lib/bookmarks";
@@ -196,6 +204,10 @@ export default async function ResourcePage({
               ) : null}
             </div>
 
+            <div className="-mt-4 mb-10">
+              <ReportBrokenLink resource={{ id: resource.id, name: resource.name }} inline />
+            </div>
+
             <dl className="mb-12 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <DetailRow label="Category">
                 <Link href={`/directory?category=${resource.categorySlug}`} className="hover:underline">
@@ -203,19 +215,37 @@ export default async function ResourcePage({
                 </Link>
               </DetailRow>
               <DetailRow label="Eligibility">
-                {resource.verificationNeeded ? VERIFICATION_LABELS[resource.verificationNeeded] ?? "Check offer eligibility" : "Check offer eligibility"}
+                {resource.verificationDetails ? (
+                  <a href="#verification" className="hover:underline">{verificationSummary(resource)}</a>
+                ) : (
+                  verificationSummary(resource) ?? "Check offer eligibility"
+                )}
               </DetailRow>
               {resource.duration ? <DetailRow label="Duration">{DURATION_LABELS[resource.duration] ?? resource.duration}</DetailRow> : null}
               {resource.creditCardRequired !== null ? (
                 <DetailRow label="Credit card">{resource.creditCardRequired ? "Required" : "Not required"}</DetailRow>
               ) : null}
               <DetailRow label="Region">{resource.region === "IN" ? "India" : "Global"}</DetailRow>
-              {resource.deadline ? (
+              {hasDeadline(resource) ? (
                 <DetailRow label="Deadline">
-                  {new Date(resource.deadline).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+                  {formatDeadline(resource)}
+                  {deadlineNote(resource) ? (
+                    <span className="mt-1 block text-xs font-normal text-(--d-ink-secondary)">{deadlineNote(resource)}</span>
+                  ) : null}
+                  {resource.deadlineDetails && deadlinePrecision(resource) !== "unknown" ? (
+                    <div className="font-normal">
+                      <SourceLine fact={resource.deadlineDetails} />
+                    </div>
+                  ) : null}
                 </DetailRow>
               ) : null}
             </dl>
+
+            <FeeNote fee={resource.applicationFee} />
+
+            <CheckoutNote constraints={resource.checkoutConstraints} />
+
+            <VerificationFacts details={resource.verificationDetails} />
 
             <ClaimGuideSection slug={resource.slug} />
 
@@ -302,11 +332,7 @@ export default async function ResourcePage({
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                             <RatingStars value={review.rating} />
                             <span className="font-medium">Student</span>
-                            {review.verifiedStudent ? (
-                              <span className="rounded-full border border-emerald-300 px-2 py-0.5 text-xs text-emerald-800 dark:border-emerald-700 dark:text-emerald-300">
-                                Verified student
-                              </span>
-                            ) : null}
+                            {review.verifiedStudent ? <VerifiedStudentBadge /> : null}
                             <span className="text-xs text-muted-foreground">{reviewDate.format(review.createdAt)}</span>
                           </div>
                           {review.comment ? <p className="mt-2 whitespace-pre-line text-sm">{review.comment}</p> : null}

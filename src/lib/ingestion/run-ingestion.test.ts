@@ -27,7 +27,7 @@ describe("runIngestion", () => {
 
   it("drops candidates whose deadline already passed", async () => {
     const result = await runIngestion(
-      [source([{ name: "Past", deadline: new Date(now - 1000) }, { name: "Future", deadline: new Date(now + 1000) }, { name: "Open" }])],
+      [source([{ name: "Past", deadline: new Date(now - 2 * 86_400_000) }, { name: "Future", deadline: new Date(now + 1000) }, { name: "Open" }])],
       [],
       new Set(),
       { nowMs: now },

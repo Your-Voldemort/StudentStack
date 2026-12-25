@@ -111,7 +111,7 @@ describe("GET /api/resources", () => {
       kind: ["scholarship", "fellowship"],
       category: "cloud-and-hosting",
       region: "IN",
-      deadlineBefore: new Date("2026-12-31"),
+      deadlineBefore: new Date("2026-12-31T23:59:59.999Z"),
     });
   });
 

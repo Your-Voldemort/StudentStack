@@ -1,3 +1,4 @@
+import { isPastDeadline } from "@/lib/deadlines";
 import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -54,7 +55,7 @@ export async function queueGithubChanges(tx: Transaction, sourceName: string, pr
     const match = classifyMatch(entry, listed);
     const matched = match.kind === "duplicate";
     const deadline = entry.deadline ? new Date(entry.deadline) : null;
-    const expired = deadline !== null && deadline.getTime() < Date.now();
+    const expired = deadline !== null && isPastDeadline({ deadline: deadline.getTime() });
     // A withdrawn, unpublished proposal should no longer be approvable.
     // Only an exact published match warrants a closure review.
     if (!matched && (kind === "removed" || expired)) {
