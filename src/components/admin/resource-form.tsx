@@ -1,6 +1,10 @@
 import type { Category, Resource } from "@/lib/resources";
 import { RESOURCE_KIND_VALUES } from "@/db/schema";
 import { ELIGIBILITY_LEVELS, toDateInputValue } from "@/lib/admin/opportunity-fields";
+import { ResourceFormShell, type ResourceFormAction } from "./resource-form-shell";
+import { FeeFields } from "./fee-fields";
+import { CheckoutFields } from "./checkout-fields";
+import { VerificationFields } from "./verification-fields";
 
 const COST_TYPES = ["free", "discount", "stipend", "scholarship", "credits", "trial"] as const;
 const STATUS_OPTIONS = ["active", "expired", "broken"] as const;
@@ -42,10 +46,10 @@ export function ResourceForm({
     provider?: string | null;
   };
   candidateId?: number;
-  action: (formData: FormData) => void;
+  action: ResourceFormAction;
 }) {
   return (
-    <form action={action} className="flex max-w-lg flex-col gap-4">
+    <ResourceFormShell action={action} submitLabel={resource ? "Save changes" : "Create resource"}>
       {candidateId && <input type="hidden" name="candidateId" value={candidateId} />}
       <label className="flex flex-col gap-1 text-sm">
         Name *
@@ -113,7 +117,7 @@ export function ResourceForm({
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Verification needed
+        Verification needed (used by the directory filters)
         <select
           name="verificationNeeded"
           defaultValue={resource?.verificationNeeded ?? ""}
@@ -127,6 +131,9 @@ export function ResourceForm({
           ))}
         </select>
       </label>
+      <VerificationFields details={resource?.verificationDetails} />
+      <CheckoutFields constraints={resource?.checkoutConstraints} />
+      <FeeFields fee={resource?.applicationFee} />
       <label className="flex flex-col gap-1 text-sm">
         Credit card required
         <select
@@ -310,9 +317,6 @@ export function ResourceForm({
           </select>
         </label>
       )}
-      <button type="submit" className="bg-orange rounded-md px-4 py-2 font-medium">
-        {resource ? "Save changes" : "Create resource"}
-      </button>
-    </form>
+    </ResourceFormShell>
   );
 }

@@ -229,7 +229,7 @@ Open [http://localhost:3000](http://localhost:3000).
   ```text
   /directory?q=github&category=development-tools&region=Global&cost=free
   ```
-- **Eligibility Filtering**: Click **Set my eligibility** above the results to filter out offers whose country, state, degree level, minimum year, field of study, or verification requirements do not match your profile.
+- **Eligibility Filtering**: Click **Set my eligibility** above the results to filter out offers whose country, state, degree level, minimum year, field of study, or verification requirements do not match your profile. Verification covers a school email (with an optional domain such as `ox.ac.uk`), GitHub Student Pack, a student ID, or proof of enrollment.
 - **Personalized Ranking**: Sign in and visit `/onboarding` to set your branch and year of study. The directory will default to the **For you** sort, boosting offers relevant to your discipline.
 - **Compare Offers**: Visit `/compare` (or click **Compare side by side** on a resource page) to view structured comparison tables defined in [`src/lib/comparisons.ts`](src/lib/comparisons.ts).
 

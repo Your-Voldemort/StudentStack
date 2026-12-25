@@ -3,31 +3,26 @@
 import { useState } from "react";
 import { Flag } from "lucide-react";
 import type { Resource } from "@/lib/resources";
-import type { ReportKind } from "@/app/api/reports/route";
+import { MAX_NOTE_LENGTH, REPORT_KINDS, REPORT_KIND_LABEL, type ReportKind } from "@/lib/reports";
 
-const REPORT_OPTIONS: { value: ReportKind; label: string }[] = [
-  { value: "dead-link", label: "Dead link" },
-  { value: "offer-expired", label: "Offer expired" },
-  { value: "wrong-info", label: "Wrong info" },
-];
-
-// Issue #76: "Report: dead / expired / wrong" action for resource cards and
-// the detail dialog. Submits to POST /api/reports, which writes an
-// unapproved "report"-tagged row into the existing submissions pipeline so
-// admins see it in the /admin review queue.
+// "Report a problem" on resource cards, the detail dialog and /r/[slug]
+// (issues #76, #147). Posts to /api/reports, for admins to review.
 export function ReportBrokenLink({
   resource,
   className,
   textButton = false,
+  inline = false,
 }: {
-  resource: Resource;
+  resource: Pick<Resource, "id" | "name">;
   className?: string;
   textButton?: boolean;
+  /** Text button whose form opens in the page instead of floating above it. */
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ReportKind>("dead-link");
   const [note, setNote] = useState("");
-  const [state, setState] = useState<"idle" | "submitting" | "done" | "error">("idle");
+  const [state, setState] = useState<"idle" | "submitting" | "done" | "error" | "limited">("idle");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,6 +34,7 @@ export function ReportBrokenLink({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resourceId: resource.id, kind, note }),
       });
+      if (res.status === 429) return setState("limited");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setState("done");
     } catch {
@@ -60,7 +56,7 @@ export function ReportBrokenLink({
 
   return (
     <div className="relative" onClick={(e) => e.stopPropagation()}>
-      {textButton ? (
+      {textButton || inline ? (
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -68,7 +64,7 @@ export function ReportBrokenLink({
           aria-label={`Report a problem with ${resource.name}`}
           className={`text-xs text-muted-foreground underline-offset-4 hover:underline ${className ?? ""}`}
         >
-          Report issue
+          {inline ? "Report a problem or an unexpected fee" : "Report issue"}
         </button>
       ) : (
         <button
@@ -91,25 +87,27 @@ export function ReportBrokenLink({
       {open && (
         <form
           onSubmit={handleSubmit}
-          className="absolute right-0 bottom-[calc(100%+8px)] z-30 w-64 rounded-lg border border-border bg-background p-3 shadow-xl"
+          className={`rounded-lg border border-border bg-background p-3 ${
+            inline ? "mt-3 max-w-sm" : "absolute right-0 bottom-[calc(100%+8px)] z-30 w-64 shadow-xl"
+          }`}
           aria-label={`Report a problem with ${resource.name}`}
         >
           <p className="text-xs font-semibold text-foreground">Report an issue</p>
           <div className="mt-2 flex flex-col gap-1.5" role="radiogroup" aria-label="Issue type">
-            {REPORT_OPTIONS.map((option) => (
+            {REPORT_KINDS.map((value) => (
               <label
-                key={option.value}
+                key={value}
                 className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
               >
                 <input
                   type="radio"
                   name="report-kind"
-                  value={option.value}
-                  checked={kind === option.value}
-                  onChange={() => setKind(option.value)}
+                  value={value}
+                  checked={kind === value}
+                  onChange={() => setKind(value)}
                   className="accent-current"
                 />
-                {option.label}
+                {REPORT_KIND_LABEL[value]}
               </label>
             ))}
           </div>
@@ -118,15 +116,18 @@ export function ReportBrokenLink({
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              maxLength={500}
+              maxLength={MAX_NOTE_LENGTH}
               rows={2}
               placeholder="Optional note (what's wrong?)"
               className="mt-1 w-full rounded-md border border-border bg-background p-1.5 text-xs text-foreground placeholder:text-muted-foreground"
             />
           </label>
-          {state === "error" && (
+          <p className="mt-1.5 text-xs text-muted-foreground">Only our reviewers see this. Leave out personal details.</p>
+          {(state === "error" || state === "limited") && (
             <p role="alert" className="mt-1.5 text-xs text-destructive">
-              Couldn&apos;t submit the report. Please try again.
+              {state === "limited"
+                ? "Too many reports at once. Try again in a minute."
+                : "Couldn’t submit the report. Please try again."}
             </p>
           )}
           <div className="mt-2 flex justify-end gap-2">

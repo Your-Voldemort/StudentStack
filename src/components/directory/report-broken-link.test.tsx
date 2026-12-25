@@ -51,6 +51,17 @@ describe("ReportBrokenLink", () => {
     expect(JSON.parse(init.body as string)).toEqual({ resourceId: resource.id, kind: "wrong-info", note: "Price changed" });
   });
 
+  it("reports a fee or scam concern from the page, and explains a limit", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 429 }));
+    render(<ReportBrokenLink resource={{ id: 7, name: "Offer" }} inline />);
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem with Offer" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    fireEvent.click(screen.getByRole("radio", { name: "Might be a scam" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit report" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/try again in a minute/i);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ resourceId: 7, kind: "suspected-scam", note: "" });
+  });
+
   it("shows an error and lets the reporter retry", async () => {
     fetchMock.mockResolvedValueOnce(new Response("", { status: 500 }));
     openForm();

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import type { CheckoutConstraints } from "@/db/schema";
 import type { BookmarkStatus } from "@/lib/bookmark-status";
 
 // Bookmarks + application tracker (PRD §8.7, issue #33). The app talks to
@@ -26,6 +27,7 @@ export type SavedResource = {
   url: string | null;
   hasStaticClaimUrl: boolean;
   deadline: Date | null;
+  checkoutConstraints: CheckoutConstraints | null;
   resourceStatus: "active" | "expired" | "broken";
   status: BookmarkStatus;
   savedAt: Date;
@@ -43,6 +45,7 @@ export async function getSavedResources(userId: string): Promise<SavedResource[]
       url: resources.url,
       hasStaticClaimUrl: resources.hasStaticClaimUrl,
       deadline: resources.deadline,
+      checkoutConstraints: resources.checkoutConstraints,
       resourceStatus: resources.status,
       status: bookmarks.status,
       savedAt: bookmarks.createdAt,

@@ -4,7 +4,10 @@ import { db, schema } from "@/db";
 import { FlagshipRefreshList } from "@/components/admin/flagship-refresh-list";
 import { FLAGSHIP_OPPORTUNITIES } from "@/lib/flagship-opportunities";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
-import { getAllResources, getPendingSubmissions } from "@/lib/resources";
+import { countOpenReports } from "@/lib/report-store";
+import { getAllResources, getPendingSubmissions, isOldReportRow } from "@/lib/resources";
+import { feeAnswerText } from "@/lib/submissions";
+import { groupByDomain } from "@/lib/submission-domains";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { approveSubmission, deleteResource, rejectSubmission, updateStatus } from "./actions";
 
@@ -44,15 +47,17 @@ async function getSubmitterEmails(ids: (string | null)[]): Promise<Map<string, s
 }
 
 export default async function AdminDashboard() {
-  const [resources, [pending, submitterEmails], maxVerified] = await Promise.all([
+  const [resources, [pending, submitterEmails], maxVerified, openReports] = await Promise.all([
     getAllResources(),
     getPendingSubmissions().then(async (list) => [list, await getSubmitterEmails(list.map((p) => p.submittedBy))] as const),
     getLastVerifiedAt(),
+    countOpenReports(),
   ]);
 
   const counts = { active: 0, expired: 0, broken: 0 } as Record<string, number>;
   for (const r of resources) counts[r.status]++;
   const flagshipRefresh = flagshipsNeedingRefresh(FLAGSHIP_OPPORTUNITIES, new Date());
+  const repeatedDomains = groupByDomain(pending).filter((group) => group.submissions.length > 1);
 
   return (
     <div>
@@ -62,6 +67,9 @@ export default async function AdminDashboard() {
           <span>{counts.broken} broken</span>
           <span>{counts.expired} expired</span>
           <span>{pending.length} waiting for review</span>
+          <Link href="/admin/reports" className="underline">
+            {openReports} open report{openReports === 1 ? "" : "s"}
+          </Link>
           <span className="text-muted-foreground">
             Last link check: {maxVerified ? new Date(maxVerified).toLocaleString() : "never"}
           </span>
@@ -76,6 +84,20 @@ export default async function AdminDashboard() {
           <h2 id="review-queue" className="mb-3 text-lg font-bold">
             Waiting for review ({pending.length})
           </h2>
+          {repeatedDomains.length > 0 && (
+            <p className="mb-3 text-sm">
+              Domains with several submissions:{" "}
+              {repeatedDomains.map((group, i) => (
+                <span key={group.domain}>
+                  {i > 0 && ", "}
+                  <Link href={`/admin/submissions?domain=${encodeURIComponent(group.domain)}`} className="underline">
+                    {group.domain}
+                  </Link>{" "}
+                  ({group.submissions.length})
+                </span>
+              ))}
+            </p>
+          )}
           <ul className="border-line divide-line divide-y border-y">
             {pending.map((submission) => (
               <li key={submission.id} className="flex flex-col gap-2 py-4">
@@ -89,6 +111,7 @@ export default async function AdminDashboard() {
                 </div>
                 {submission.tagline && <p className="text-sm">{submission.tagline}</p>}
                 <p className="text-muted-foreground text-sm">{submission.description}</p>
+                {!isOldReportRow(submission) && <p className="text-sm">{feeAnswerText(submission.submitterFeeAnswer)}</p>}
                 {submission.url && (
                   <a
                     href={submission.url}
@@ -100,17 +123,21 @@ export default async function AdminDashboard() {
                   </a>
                 )}
                 <div className="flex flex-wrap items-center gap-4 text-sm">
-                  <form action={approveSubmission.bind(null, submission.id)}>
-                    <button type="submit" className="bg-orange rounded-md px-3 py-1 font-medium">
-                      Approve
-                    </button>
-                  </form>
-                  <Link href={`/admin/resources/${submission.id}`} className="underline">
-                    Edit before approving
-                  </Link>
+                  {!isOldReportRow(submission) && (
+                    <>
+                      <form action={approveSubmission.bind(null, submission.id)}>
+                        <button type="submit" className="bg-orange rounded-md px-3 py-1 font-medium">
+                          Approve
+                        </button>
+                      </form>
+                      <Link href={`/admin/resources/${submission.id}`} className="underline">
+                        Edit before approving
+                      </Link>
+                    </>
+                  )}
                   <form action={rejectSubmission.bind(null, submission.id)}>
                     <button type="submit" className="text-destructive underline">
-                      Reject
+                      {isOldReportRow(submission) ? "Dismiss report" : "Reject"}
                     </button>
                   </form>
                 </div>
