@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explainEligibility, isEligible, type EligibilityProfile } from "./eligibility";
+import { BRANCHES } from "./personalization";
 import type { Resource } from "./resources";
 
 type Input = Parameters<typeof isEligible>[0];
@@ -79,10 +80,33 @@ describe("explainEligibility", () => {
   });
 });
 
-// The rules exactly as they were before #140, to prove the filter is unchanged.
+// The rules and field aliases exactly as they were before #140, to prove the
+// filter is unchanged.
+const ALIASES_BEFORE: Record<string, string> = {
+  cs: "cs",
+  cse: "cs",
+  it: "cs",
+  "computer science": "cs",
+  "computer science / it": "cs",
+  ece: "ece",
+  eee: "ece",
+  ee: "ece",
+  electronics: "ece",
+  electrical: "ece",
+  "electronics / electrical": "ece",
+  mechanical: "mech",
+  mech: "mech",
+  aerospace: "mech",
+  "mechanical / aerospace": "mech",
+  civil: "civil",
+  architecture: "civil",
+  "civil / architecture": "civil",
+  design: "design",
+};
+
 function isEligibleBefore(r: Input, p: EligibilityProfile): boolean {
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  const field = (v: string) => (["cs", "cse"].includes(v.toLowerCase()) ? "cs" : v.toLowerCase());
+  const field = (v: string) => ALIASES_BEFORE[v.trim().toLowerCase()] ?? v.trim().toLowerCase();
   if (r.verificationNeeded === "edu_email" && !p.hasEduEmail) return false;
   if (r.verificationNeeded === "github_student_pack" && !p.hasGithubPack) return false;
   if (r.verificationNeeded === "student_id" && !p.hasStudentId) return false;
@@ -108,6 +132,20 @@ describe("isEligible after adding explanations", () => {
     expect(isEligible({ ...base, verificationNeeded: "edu_email" }, { ...india, hasEduEmail: true })).toBe(true);
   });
 
+  it("keeps every field alias, and agrees with the explanation", () => {
+    const listed = [...Object.keys(ALIASES_BEFORE), "Computer Science", " CS ", "Law"];
+    for (const field of [...BRANCHES.map(([value]) => value), "Law"]) {
+      for (const name of listed) {
+        const r: Input = { ...base, eligibility: { fields: [name] } };
+        const p: EligibilityProfile = { ...india, field };
+        const eligible = isEligible(r, p);
+        expect(eligible, `${name} vs ${field}`).toBe(isEligibleBefore(r, p));
+        expect(explainEligibility(r, p).some((reason) => reason.state === "attention"), `${name} vs ${field}`).toBe(!eligible);
+      }
+    }
+    expect(isEligibleBefore({ ...base, eligibility: { fields: ["Computer Science"] } }, { ...india, field: "CSE" })).toBe(true);
+  });
+
   it("gives the same answer as before for every combination", () => {
     const places: Partial<Input>[] = [
       {},
@@ -125,6 +163,7 @@ describe("isEligible after adding explanations", () => {
       { levels: ["PG"] },
       { minYear: 2 },
       { fields: ["CS"] },
+      { fields: ["Computer Science", "Electronics"] },
       { maxAge: 30, gender: "female", incomeCapInr: 1 },
       { countries: ["US"], levels: ["UG"], minYear: 3, fields: ["ECE"] },
     ];
@@ -145,6 +184,6 @@ describe("isEligible after adding explanations", () => {
             expect(isEligible(r, p), context).toBe(isEligibleBefore(r, p));
             compared++;
           }
-    expect(compared).toBe(5 * 5 * 9 * 15);
+    expect(compared).toBe(5 * 5 * 10 * 15);
   });
 });
