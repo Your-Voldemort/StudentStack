@@ -1,8 +1,8 @@
 import { eq, and, isNotNull, ne, lt } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { checkUrl, deadlineRollover, resolveStatusTransition, runWithConcurrency } from "@/lib/link-health";
-import { notifyBrokenLinks, type BrokenLink } from "@/lib/admin-notify";
+import { checkUrl, deadlineRollover, isRejectedUrl, resolveStatusTransition, runWithConcurrency } from "@/lib/link-health";
+import { notifyBrokenLinks, type BrokenLink, type LinkHealthSummary } from "@/lib/admin-notify";
 import { FLAGSHIP_OPPORTUNITIES } from "@/lib/flagship-opportunities";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
 
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
 
   // Only link-checkable, admin-APPROVED resources — unapproved submissions
   // (approved = false) must never be server-fetched (SSRF, see #88), and
-  // 'expired' is an admin decision, not something the cron should try to
-  // resurrect.
+  // 'expired' comes from a passed deadline or an admin, not something the
+  // cron should try to resurrect.
   const targets = await db
     .select({
       id: schema.resources.id,
@@ -67,28 +67,32 @@ export async function GET(request: Request) {
       ),
     );
 
-  let broken = 0;
-  let active = 0;
-  let expired = 0;
+  // Outcomes of this run's checks; every target lands in exactly one.
+  const counts = { healthy: 0, broken: 0, inconclusive: 0, rejected: 0 };
   const now = new Date();
-  // Issue #41: links that flipped to broken/expired in this run — the
-  // admin gets a proactive notification about exactly these.
+  // Issue #41: links that flipped to broken in this run — the admin gets a
+  // proactive notification about exactly these.
   const newlyFlagged: BrokenLink[] = [];
 
   await runWithConcurrency(targets, 25, async (target) => {
-    const outcome = await checkUrl(target.url!);
-    // Issue #76: first failure → 'broken'; 2 consecutive failures →
-    // 'expired'; a passing check heals back to 'active'.
+    const result = await checkUrl(target.url!);
+    // Issue #139: only two consecutive 404/410 runs flip a link to 'broken'.
     const transition = resolveStatusTransition({
       previousStatus: target.status,
       consecutiveFailures: target.consecutiveFailures,
-      outcome,
+      result,
     });
-    if (transition.status === "broken") broken++;
-    else if (transition.status === "expired") expired++;
-    else active++;
 
-    if (transition.status !== target.status && transition.status !== "active") {
+    if (isRejectedUrl(result)) counts.rejected++;
+    else counts[result.outcome]++;
+    if (result.outcome === "inconclusive") {
+      console.warn(
+        `link-health: resource ${target.id} inconclusive (${result.reason}${result.httpStatus ? ` ${result.httpStatus}` : ""}).`,
+      );
+    }
+
+    const statusChanged = transition.status !== target.status;
+    if (statusChanged && transition.status === "broken") {
       newlyFlagged.push({
         id: target.id,
         url: target.url!,
@@ -100,9 +104,10 @@ export async function GET(request: Request) {
     await db
       .update(schema.resources)
       .set({
-        status: transition.status,
-        lastVerifiedAt: now,
         consecutiveFailures: transition.consecutiveFailures,
+        ...(statusChanged && { status: transition.status }),
+        // Shown to students as "verified", so only a working link advances it.
+        ...(result.outcome === "healthy" && { lastVerifiedAt: now }),
       })
       .where(eq(schema.resources.id, target.id));
   });
@@ -115,7 +120,12 @@ export async function GET(request: Request) {
   revalidatePath("/directory");
   revalidatePath("/deadlines");
 
-  const summary = { checked: targets.length, active, broken, expired, checkedAt: now.toISOString() };
+  const summary: LinkHealthSummary = {
+    checked: targets.length,
+    ...counts,
+    newlyBroken: newlyFlagged.length,
+    checkedAt: now.toISOString(),
+  };
   console.log(`link-health: ${deadlinesExpired} past deadline(s) expired, ${deadlinesRolledOver} rolled over.`);
   console.log("link-health run:", summary);
 
