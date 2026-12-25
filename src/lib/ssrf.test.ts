@@ -115,6 +115,17 @@ describe('ssrf', () => {
       mockResolve([{ address: '192.168.1.10', family: 4 }]);
       await expect(assertPublicUrl('https://intranet.example.com/')).rejects.toThrow(/public address/);
     });
+
+    it('says why a URL was rejected, so DNS faults are not mistaken for unsafe URLs', async () => {
+      mockResolve([{ address: '192.168.1.10', family: 4 }]);
+      await expect(assertPublicUrl('https://intranet.example.com/')).rejects.toMatchObject({ reason: 'blocked_address' });
+      await expect(assertPublicUrl('not a url')).rejects.toMatchObject({ reason: 'invalid_url' });
+      await expect(assertPublicUrl('file:///etc/passwd')).rejects.toMatchObject({ reason: 'invalid_url' });
+      mockResolve([]);
+      await expect(assertPublicUrl('https://empty.example.com/')).rejects.toMatchObject({ reason: 'dns_error' });
+      vi.spyOn(dnsResolver, 'resolveHost').mockRejectedValue(new Error('EAI_AGAIN'));
+      await expect(assertPublicUrl('https://example.com/')).rejects.toMatchObject({ reason: 'dns_error' });
+    });
   });
 });
 

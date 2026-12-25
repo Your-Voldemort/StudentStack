@@ -99,9 +99,9 @@ export const resources = pgTable("resources", {
     .notNull()
     .default("active"),
   lastVerifiedAt: timestamp("last_verified_at"),
-  // Consecutive failed weekly link-health checks (issue #76). A resource
-  // flips to 'broken' on its first failure and to 'expired' once it reaches
-  // 2 consecutive failures; a passing check resets it to 0 ('active').
+  // Consecutive weekly link-health checks that found the page gone (404/410).
+  // A resource flips to 'broken' at 2; a passing or inconclusive check resets
+  // this to 0 (issues #76, #139).
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
   clickCount: integer("click_count").notNull().default(0),
   submittedBy: text("submitted_by"),

@@ -1,15 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { classifyCheck, checkUrl, runWithConcurrency, resolveStatusTransition, deadlineRollover } from '@/lib/link-health';
+import {
+  checkUrl,
+  classifyHttpStatus,
+  deadlineRollover,
+  isRejectedUrl,
+  resolveStatusTransition,
+  runWithConcurrency,
+  type CheckResult,
+} from '@/lib/link-health';
+import { UrlRejectedError } from '@/lib/ssrf';
 
 const mockAssertPublicUrl = vi.hoisted(() => vi.fn());
 
 // Mock the SSRF guard at the module boundary (unit behavior of the guard
 // itself is covered in ssrf.test.ts); the redirect-hop tests below drive
 // per-URL allow/block decisions through this mock.
-vi.mock('@/lib/ssrf', () => ({
+vi.mock('@/lib/ssrf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ssrf')>()),
   assertPublicUrl: mockAssertPublicUrl,
-  isRedirectStatus: (status: number) =>
-    status === 301 || status === 302 || status === 303 || status === 307 || status === 308,
 }));
 
 function redirectResponse(location: string) {
@@ -21,13 +29,17 @@ function redirectResponse(location: string) {
 }
 
 describe('link-health.ts', () => {
-  describe('classifyCheck', () => {
-    it('classifies successful check as active', () => {
-      expect(classifyCheck({ ok: true })).toBe('active');
+  describe('classifyHttpStatus', () => {
+    it.each([200, 204, 206])('treats %i as healthy', (status) => {
+      expect(classifyHttpStatus(status)).toEqual({ outcome: 'healthy', httpStatus: status });
     });
 
-    it('classifies failed check as broken', () => {
-      expect(classifyCheck({ ok: false })).toBe('broken');
+    it.each([404, 410])('treats %i as definitively broken', (status) => {
+      expect(classifyHttpStatus(status)).toEqual({ outcome: 'broken', httpStatus: status });
+    });
+
+    it.each([304, 400, 401, 403, 405, 408, 429, 451, 500, 502, 503, 504])('treats %i as inconclusive', (status) => {
+      expect(classifyHttpStatus(status)).toEqual({ outcome: 'inconclusive', reason: 'http_status', httpStatus: status });
     });
   });
 
@@ -44,7 +56,7 @@ describe('link-health.ts', () => {
       globalThis.fetch = originalFetch;
     });
 
-    it('returns ok true when HEAD request succeeds with 200', async () => {
+    it('is healthy when HEAD request succeeds with 200', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         status: 200,
         ok: true,
@@ -53,7 +65,7 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/valid');
 
-      expect(result).toEqual({ ok: true });
+      expect(result).toEqual({ outcome: 'healthy', httpStatus: 200 });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch).toHaveBeenCalledWith(
         'https://example.com/valid',
@@ -79,7 +91,7 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/no-head');
 
-      expect(result).toEqual({ ok: true });
+      expect(result).toEqual({ outcome: 'healthy', httpStatus: 200 });
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(mockFetch).toHaveBeenNthCalledWith(
         1,
@@ -108,7 +120,7 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/unsupported-head');
 
-      expect(result).toEqual({ ok: true });
+      expect(result).toEqual({ outcome: 'healthy', httpStatus: 200 });
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(mockFetch).toHaveBeenNthCalledWith(
         2,
@@ -129,7 +141,7 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/head-network-error');
 
-      expect(result).toEqual({ ok: true });
+      expect(result).toEqual({ outcome: 'healthy', httpStatus: 200 });
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(mockFetch).toHaveBeenNthCalledWith(
         2,
@@ -138,7 +150,7 @@ describe('link-health.ts', () => {
       );
     });
 
-    it('returns ok false when both HEAD and GET fail with network errors', async () => {
+    it('is inconclusive when both HEAD and GET fail with network errors', async () => {
       const mockFetch = vi
         .fn()
         .mockRejectedValueOnce(new Error('Connection failed'))
@@ -147,11 +159,11 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/down');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'network_error' });
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
-    it('returns ok false when endpoint returns 404', async () => {
+    it('is broken when the endpoint returns 404', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         status: 404,
         ok: false,
@@ -160,11 +172,11 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/missing');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'broken', httpStatus: 404 });
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
-    it('returns ok false when fetch aborts due to timeout', async () => {
+    it('is inconclusive when fetch aborts due to timeout', async () => {
       const timeoutError = new Error('The operation was aborted');
       timeoutError.name = 'TimeoutError';
       const mockFetch = vi.fn().mockRejectedValue(timeoutError);
@@ -172,28 +184,28 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/timeout', 100);
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'timeout' });
     });
 
     it('refuses to fetch a blocked URL without any network request', async () => {
-      mockAssertPublicUrl.mockRejectedValueOnce(new Error('SSRF guard: blocked'));
+      mockAssertPublicUrl.mockRejectedValueOnce(new UrlRejectedError('blocked_address', 'blocked'));
       const mockFetch = vi.fn();
       globalThis.fetch = mockFetch;
 
       const result = await checkUrl('http://169.254.169.254/latest/meta-data/iam/security-credentials/');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'blocked_address' });
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it('fails closed when the guard rejects the URL', async () => {
-      mockAssertPublicUrl.mockRejectedValueOnce(new Error('SSRF guard: blocked'));
+    it('does not fetch when DNS fails, and calls it inconclusive', async () => {
+      mockAssertPublicUrl.mockRejectedValueOnce(new UrlRejectedError('dns_error', 'no DNS'));
       const mockFetch = vi.fn();
       globalThis.fetch = mockFetch;
 
       const result = await checkUrl('https://does-not-exist.invalid/offer');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'dns_error' });
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
@@ -206,14 +218,14 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/short');
 
-      expect(result).toEqual({ ok: true });
+      expect(result).toEqual({ outcome: 'healthy', httpStatus: 200 });
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(mockFetch).toHaveBeenNthCalledWith(2, 'https://example.com/final', expect.anything());
     });
 
     it('blocks a redirect hop to a non-public URL', async () => {
       mockAssertPublicUrl.mockImplementation(async (raw: string) => {
-        if (raw.includes('169.254.169.254')) throw new Error('SSRF guard: blocked');
+        if (raw.includes('169.254.169.254')) throw new UrlRejectedError('blocked_address', 'blocked');
         return raw;
       });
       const mockFetch = vi.fn().mockResolvedValueOnce(redirectResponse('http://169.254.169.254/x'));
@@ -221,67 +233,84 @@ describe('link-health.ts', () => {
 
       const result = await checkUrl('https://example.com/redirect-to-metadata');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'blocked_address' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
-    it('treats an over-long redirect chain as broken', async () => {
+    it('stops at the redirect limit and calls it inconclusive', async () => {
       const mockFetch = vi.fn().mockResolvedValue(redirectResponse('https://example.com/loop'));
       globalThis.fetch = mockFetch;
 
       const result = await checkUrl('https://example.com/loop');
 
-      expect(result).toEqual({ ok: false });
+      expect(result).toEqual({ outcome: 'inconclusive', reason: 'too_many_redirects' });
       // initial request + MAX_REDIRECTS (5) redirect hops = 6 fetches
       expect(mockFetch).toHaveBeenCalledTimes(6);
     });
+
+    it.each([
+      [404, { outcome: 'broken', httpStatus: 404 }],
+      [405, { outcome: 'inconclusive', reason: 'http_status', httpStatus: 405 }],
+    ])('uses the GET answer when HEAD is unsupported and GET returns %i', async (status, expected) => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce({ status: 405 } as Response)
+        .mockResolvedValueOnce({ status } as Response);
+      globalThis.fetch = mockFetch;
+
+      expect(await checkUrl('https://example.com/no-head')).toEqual(expected);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('re-validates redirects during the GET fallback', async () => {
+      mockAssertPublicUrl.mockImplementation(async (raw: string) => {
+        if (raw.includes('10.0.0.5')) throw new UrlRejectedError('blocked_address', 'blocked');
+        return raw;
+      });
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce({ status: 405 } as Response)
+        .mockResolvedValueOnce(redirectResponse('http://10.0.0.5/x'));
+      globalThis.fetch = mockFetch;
+
+      expect(await checkUrl('https://example.com/no-head')).toEqual({ outcome: 'inconclusive', reason: 'blocked_address' });
+      expect(mockFetch.mock.calls.map(([target]) => target)).not.toContain('http://10.0.0.5/x');
+    });
+
+    it('is inconclusive when a redirect has an unusable Location', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(redirectResponse('http://['));
+      expect(await checkUrl('https://example.com/bad')).toEqual({ outcome: 'inconclusive', reason: 'http_status', httpStatus: 302 });
+    });
   });
 
-  describe('resolveStatusTransition (issue #76)', () => {
-    it('marks a healthy resource broken on its first failed check', () => {
-      const t = resolveStatusTransition({
-        previousStatus: 'active',
-        consecutiveFailures: 0,
-        outcome: { ok: false },
-      });
-      expect(t).toEqual({ status: 'broken', consecutiveFailures: 1 });
+  describe('isRejectedUrl', () => {
+    it('flags unsafe and malformed URLs, not passing faults', () => {
+      expect(isRejectedUrl({ outcome: 'inconclusive', reason: 'blocked_address' })).toBe(true);
+      expect(isRejectedUrl({ outcome: 'inconclusive', reason: 'invalid_url' })).toBe(true);
+      expect(isRejectedUrl({ outcome: 'inconclusive', reason: 'dns_error' })).toBe(false);
+      expect(isRejectedUrl({ outcome: 'broken', httpStatus: 404 })).toBe(false);
     });
+  });
 
-    it('expires a resource after two consecutive failed checks', () => {
-      const t = resolveStatusTransition({
-        previousStatus: 'broken',
-        consecutiveFailures: 1,
-        outcome: { ok: false },
-      });
-      expect(t).toEqual({ status: 'expired', consecutiveFailures: 2 });
-    });
+  describe('resolveStatusTransition (issue #139)', () => {
+    const healthy: CheckResult = { outcome: 'healthy', httpStatus: 200 };
+    const gone: CheckResult = { outcome: 'broken', httpStatus: 404 };
+    const unsure: CheckResult = { outcome: 'inconclusive', reason: 'http_status', httpStatus: 429 };
 
-    it('keeps counting past two failures without flipping back', () => {
-      const t = resolveStatusTransition({
-        previousStatus: 'expired',
-        consecutiveFailures: 2,
-        outcome: { ok: false },
+    it.each([
+      ['keeps an active resource active on the first definitive failure', 'active', 0, gone, 'active', 1],
+      ['marks it broken, not expired, on the second', 'active', 1, gone, 'broken', 2],
+      ['never expires a broken resource, however often it fails', 'broken', 7, gone, 'broken', 8],
+      ['keeps an active resource active when inconclusive, and resets the count', 'active', 1, unsure, 'active', 0],
+      ['keeps a broken resource broken when inconclusive', 'broken', 2, unsure, 'broken', 0],
+      ['heals a broken resource', 'broken', 2, healthy, 'active', 0],
+      ['resets the count of an active resource on success', 'active', 1, healthy, 'active', 0],
+      ['does not reactivate an expired resource on success', 'expired', 0, healthy, 'expired', 0],
+    ] as const)('%s', (_name, previousStatus, consecutiveFailures, result, status, failures) => {
+      expect(resolveStatusTransition({ previousStatus, consecutiveFailures, result })).toEqual({
+        status,
+        consecutiveFailures: failures,
       });
-      expect(t.status).toBe('expired');
-      expect(t.consecutiveFailures).toBe(3);
-    });
-
-    it('heals a broken resource back to active on a successful check', () => {
-      const t = resolveStatusTransition({
-        previousStatus: 'broken',
-        consecutiveFailures: 1,
-        outcome: { ok: true },
-      });
-      expect(t).toEqual({ status: 'active', consecutiveFailures: 0 });
-    });
-
-    it('resets the failure counter on success even for active resources', () => {
-      const t = resolveStatusTransition({
-        previousStatus: 'active',
-        consecutiveFailures: 0,
-        outcome: { ok: true },
-      });
-      expect(t).toEqual({ status: 'active', consecutiveFailures: 0 });
     });
   });
 

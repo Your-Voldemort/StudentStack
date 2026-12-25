@@ -52,7 +52,7 @@ For optional notifications, configure `GMAIL_SENDER`, `GMAIL_APP_PASSWORD` (a Go
 - **Duplicate-aware submissions** (`/submit`) — students can submit new offers (with optional *"Added by …"* contributor credit). URLs are normalized to reject duplicates already listed or awaiting review.
 
 ### Freshness, Ingestion & Curation
-- **Automated link-health checks** — a weekly cron job (`/api/cron/link-health`) verifies static claim URLs, flips statuses between `active`, `broken`, and `expired`, rolls over recurring deadlines, and alerts admins of stale curated program dates.
+- **Automated link-health checks** — a weekly cron job (`/api/cron/link-health`) verifies static claim URLs, marks confirmed dead links `broken` and heals them when they return, expires or rolls over passed deadlines, and alerts admins of stale curated program dates.
 - **GitHub lists** — `/lists` shows the last successful snapshot from the [GitHub Actions sync](#github-lists-sync). Resource changes go to `/admin/ingestion`; internship tracker counts update automatically.
 - **Automated candidate ingestion** — a twice-weekly cron job (`/api/cron/ingest-resources`) pulls new candidates from scholarship/hackathon feeds, the GitHub Student Developer Pack, vendor student pages, and optional Apify actors into `/admin/ingestion`.
 - **Role-gated admin dashboard** (`/admin`) — manage resources, review student submissions, and triage ingested candidates behind Supabase Auth (`ADMIN_EMAIL` allow-list or profile `admin` role).
@@ -278,7 +278,12 @@ Upstream commit SHAs and fingerprints are tracked in `ingestion_sources` so unch
 Triggered every Monday at `03:00 UTC`:
 
 1. **Deadline Rollover**: Marks non-recurring resources with passed deadlines as `expired`, or clears passed deadlines on recurring programs so their *"Opens again ~…"* cycle indicator remains accurate.
-2. **URL Verification**: Checks up to 25 static claim URLs concurrently (`HEAD` with `GET` fallback and SSRF protection). Resources flip to `broken` on the first failure and `expired` on two consecutive failures.
+2. **URL Verification**: Checks every eligible static claim URL, 25 at a time (`HEAD` with `GET` fallback and SSRF protection). Each check has one of three outcomes:
+   - **Healthy** (2xx): restores a `broken` resource to `active` and updates its verified date.
+   - **Broken** (404/410): two consecutive runs mark the resource `broken`. A failed URL never sets `expired`.
+   - **Inconclusive** (any other status, timeouts, network/DNS errors, unsafe URLs): keeps the current status and verified date, and resets the failure count.
+
+   The JSON summary and webhook message count each outcome, with unsafe or malformed URLs listed separately as `rejected`.
 3. **Curated Date Freshness**: Evaluates `src/lib/flagship-opportunities.ts` via `flagshipsNeedingRefresh()` (also runnable locally or in CI via `pnpm check:flagship-dates`) and includes stale entries in the admin dashboard and webhook summary.
 
 ### Weekly Digest (`/api/cron/weekly-digest`)

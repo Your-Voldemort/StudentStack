@@ -1,16 +1,39 @@
-import { assertPublicUrl, isRedirectStatus } from "./ssrf";
+import { assertPublicUrl, isRedirectStatus, UrlRejectedError, type UrlRejectionReason } from "./ssrf";
 
 // Cap the redirect chain: endless or attacker-controlled redirect loops must
 // not turn the weekly cron into an unbounded fetch loop.
 const MAX_REDIRECTS = 5;
 
-export type CheckOutcome = { ok: boolean };
+// What one check proved about a link (issue #139). This is the outcome of a
+// check, not a stored resource status:
+//   healthy      — the final response was 2xx
+//   broken       — the server said the page is gone (404/410)
+//   inconclusive — anything else: bot walls, rate limits, server errors,
+//                  timeouts, and URLs the SSRF guard refused to fetch
+export type InconclusiveReason =
+  | "http_status"
+  | "network_error"
+  | "timeout"
+  | "too_many_redirects"
+  | UrlRejectionReason;
 
-// A resource is "broken" on a non-2xx/3xx status or a network error/timeout.
-// Kept pure and separate from the fetch call so it's testable without a
-// network round trip (see the self-check below).
-export function classifyCheck(outcome: CheckOutcome): "active" | "broken" {
-  return outcome.ok ? "active" : "broken";
+export type CheckResult =
+  | { outcome: "healthy"; httpStatus: number }
+  | { outcome: "broken"; httpStatus: number }
+  | { outcome: "inconclusive"; reason: InconclusiveReason; httpStatus?: number };
+
+export function classifyHttpStatus(httpStatus: number): CheckResult {
+  if (httpStatus >= 200 && httpStatus < 300) return { outcome: "healthy", httpStatus };
+  if (httpStatus === 404 || httpStatus === 410) return { outcome: "broken", httpStatus };
+  return { outcome: "inconclusive", reason: "http_status", httpStatus };
+}
+
+/** The guard refused the URL as unsafe or malformed: an operator should look at it. */
+export function isRejectedUrl(result: CheckResult): boolean {
+  return (
+    result.outcome === "inconclusive" &&
+    (result.reason === "blocked_address" || result.reason === "invalid_url")
+  );
 }
 
 export type LinkHealthStatus = "active" | "broken" | "expired";
@@ -20,80 +43,76 @@ export type StatusTransition = {
   consecutiveFailures: number;
 };
 
-// Pure transition for the weekly cron (issue #76): a passing check heals the
-// resource back to 'active'; a failed check increments the consecutive
-// failure counter, flipping to 'broken' on the first failure and to
-// 'expired' once 2 consecutive failures are reached.
+// Consecutive runs that must find a link gone before students see it as broken.
+const FAILURES_BEFORE_BROKEN = 2;
+
+// Pure transition for the weekly cron (issues #76, #139). Link checks only
+// move a resource between 'active' and 'broken'; 'expired' comes from
+// deadlines or an admin, and is never set or undone here.
 export function resolveStatusTransition(args: {
   previousStatus: LinkHealthStatus;
   consecutiveFailures: number;
-  outcome: CheckOutcome;
+  result: CheckResult;
 }): StatusTransition {
-  if (args.outcome.ok) {
-    return { status: "active", consecutiveFailures: 0 };
+  const { previousStatus, result } = args;
+  if (result.outcome === "inconclusive") {
+    // Proves nothing either way, and breaks any run of definitive failures.
+    return { status: previousStatus, consecutiveFailures: 0 };
   }
-  const consecutiveFailures = (args.consecutiveFailures ?? 0) + 1;
+  if (result.outcome === "healthy") {
+    return { status: previousStatus === "expired" ? "expired" : "active", consecutiveFailures: 0 };
+  }
+  const consecutiveFailures = args.consecutiveFailures + 1;
   return {
-    status: consecutiveFailures >= 2 ? "expired" : "broken",
+    status: previousStatus === "active" && consecutiveFailures >= FAILURES_BEFORE_BROKEN ? "broken" : previousStatus,
     consecutiveFailures,
   };
 }
 
-export async function checkUrl(url: string, timeoutMs = 8000): Promise<CheckOutcome> {
-  // SSRF: refuse to fetch anything that doesn't resolve to a public IP.
-  try {
-    await assertPublicUrl(url);
-  } catch {
-    return { ok: false };
-  }
+function inconclusiveFromError(error: unknown): CheckResult {
+  if (error instanceof UrlRejectedError) return { outcome: "inconclusive", reason: error.reason };
+  const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+  return { outcome: "inconclusive", reason: timedOut ? "timeout" : "network_error" };
+}
 
-  const attempt = (method: "HEAD" | "GET", target: string) =>
-    fetch(target, {
-      method,
-      // Redirects are followed manually (capped) below so every hop is
-      // re-validated against the SSRF guard — fetch's built-in "follow"
-      // cannot do that, and would happily chase a redirect to 169.254.169.254.
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-  const fetchChecked = async (method: "HEAD" | "GET", target: string): Promise<Response | null> => {
-    let current = target;
+export async function checkUrl(url: string, timeoutMs = 8000): Promise<CheckResult> {
+  const follow = async (method: "HEAD" | "GET"): Promise<CheckResult> => {
+    let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const res = await attempt(method, current);
-      if (!isRedirectStatus(res.status)) return res;
-      const location = res.headers.get("location");
-      if (!location) return res;
-      let next: URL;
+      // SSRF: refuse to fetch anything that doesn't resolve to a public IP.
+      await assertPublicUrl(current);
+      const res = await fetch(current, {
+        method,
+        // Redirects are followed manually (capped) so every hop is
+        // re-validated against the SSRF guard — fetch's built-in "follow"
+        // cannot do that, and would happily chase a redirect to 169.254.169.254.
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const location = isRedirectStatus(res.status) ? res.headers.get("location") : null;
+      if (!location) return classifyHttpStatus(res.status);
       try {
-        next = new URL(location, current);
+        current = new URL(location, current).toString();
       } catch {
-        return res;
+        return classifyHttpStatus(res.status);
       }
-      try {
-        await assertPublicUrl(next.toString());
-      } catch {
-        return null; // redirect target is not a public URL — treat as broken
-      }
-      current = next.toString();
       if (res.status === 303) method = "GET";
     }
-    return null; // redirect loop / chain too long — treat as broken
+    return { outcome: "inconclusive", reason: "too_many_redirects" };
   };
 
   try {
-    let res = await fetchChecked("HEAD", url);
-    if (res && (res.status === 405 || res.status === 501)) {
-      res = await fetchChecked("GET", url);
-    }
-    return { ok: res !== null && res.ok };
-  } catch {
-    try {
-      const res = await fetchChecked("GET", url);
-      return { ok: res !== null && res.ok };
-    } catch {
-      return { ok: false };
-    }
+    const head = await follow("HEAD");
+    if (head.httpStatus !== 405 && head.httpStatus !== 501) return head;
+  } catch (error) {
+    // A refused URL stays refused; retrying with GET would not change that.
+    if (error instanceof UrlRejectedError) return inconclusiveFromError(error);
+  }
+  // HEAD is unsupported or failed at the network level: ask again with GET.
+  try {
+    return await follow("GET");
+  } catch (error) {
+    return inconclusiveFromError(error);
   }
 }
 
@@ -115,16 +134,18 @@ export async function runWithConcurrency<T>(
 }
 
 if (process.argv[1] && process.argv[1].endsWith("link-health.ts")) {
-  console.assert(classifyCheck({ ok: true }) === "active", "ok result should classify as active");
-  console.assert(classifyCheck({ ok: false }) === "broken", "failed result should classify as broken");
+  const gone = classifyHttpStatus(404);
+  console.assert(classifyHttpStatus(200).outcome === "healthy", "200 should be healthy");
+  console.assert(gone.outcome === "broken", "404 should be broken");
+  console.assert(classifyHttpStatus(429).outcome === "inconclusive", "429 should be inconclusive");
 
-  // Issue #76: first failure → broken, second consecutive → expired,
+  // Issue #139: first 404 → still active, second consecutive → broken,
   // success → active with a reset counter.
-  const first = resolveStatusTransition({ previousStatus: "active", consecutiveFailures: 0, outcome: { ok: false } });
-  console.assert(first.status === "broken" && first.consecutiveFailures === 1, "first failure should mark broken");
-  const second = resolveStatusTransition({ previousStatus: "broken", consecutiveFailures: 1, outcome: { ok: false } });
-  console.assert(second.status === "expired" && second.consecutiveFailures === 2, "second consecutive failure should expire");
-  const healed = resolveStatusTransition({ previousStatus: "broken", consecutiveFailures: 1, outcome: { ok: true } });
+  const first = resolveStatusTransition({ previousStatus: "active", consecutiveFailures: 0, result: gone });
+  console.assert(first.status === "active" && first.consecutiveFailures === 1, "first failure should stay active");
+  const second = resolveStatusTransition({ previousStatus: "active", consecutiveFailures: 1, result: gone });
+  console.assert(second.status === "broken" && second.consecutiveFailures === 2, "second consecutive failure should mark broken");
+  const healed = resolveStatusTransition({ previousStatus: "broken", consecutiveFailures: 2, result: classifyHttpStatus(200) });
   console.assert(healed.status === "active" && healed.consecutiveFailures === 0, "success should reset to active");
 
   const seen: number[] = [];

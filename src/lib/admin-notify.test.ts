@@ -13,15 +13,17 @@ import type { FlagshipRefreshEntry } from '@/lib/flagship-freshness';
 
 const summary: LinkHealthSummary = {
   checked: 10,
-  active: 8,
-  broken: 1,
-  expired: 1,
+  healthy: 4,
+  broken: 3,
+  inconclusive: 2,
+  rejected: 1,
+  newlyBroken: 2,
   checkedAt: '2026-10-18T00:00:00.000Z',
 };
 
 const links: BrokenLink[] = [
   { id: 1, url: 'https://example.com/a', previousStatus: 'active', newStatus: 'broken' },
-  { id: 2, url: 'https://example.com/b', previousStatus: 'broken', newStatus: 'expired' },
+  { id: 2, url: 'https://example.com/b', previousStatus: 'active', newStatus: 'broken' },
 ];
 
 const refresh: FlagshipRefreshEntry[] = [
@@ -62,8 +64,10 @@ describe('admin-notify.ts', () => {
       const message = buildBrokenLinksMessage(links, summary);
       expect(message).toContain('2 newly flagged links');
       expect(message).toContain('https://example.com/a (active -> broken)');
-      expect(message).toContain('https://example.com/b (broken -> expired)');
-      expect(message).toContain('Checked 10 URLs');
+      expect(message).toContain('https://example.com/b (active -> broken)');
+      expect(message).toContain(
+        'Checked 10 URLs — 4 healthy, 3 not found (2 newly marked broken), 2 inconclusive, 1 rejected as unsafe',
+      );
     });
 
     it('truncates long lists at 20 entries', () => {

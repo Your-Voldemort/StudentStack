@@ -21,14 +21,21 @@ export type BrokenLink = {
   id: number;
   url: string;
   previousStatus: string;
-  newStatus: "broken" | "expired";
+  newStatus: "broken";
 };
 
+// Check outcomes for one run. healthy + broken + inconclusive + rejected add
+// up to checked; newlyBroken counts actual status changes.
 export type LinkHealthSummary = {
   checked: number;
-  active: number;
+  healthy: number;
+  /** Returned 404/410, including first failures that stay active. */
   broken: number;
-  expired: number;
+  /** Proved nothing: rate limits, bot walls, server or network errors. */
+  inconclusive: number;
+  /** Unsafe or malformed URLs that the SSRF guard refused to fetch. */
+  rejected: number;
+  newlyBroken: number;
   checkedAt: string;
 };
 
@@ -62,7 +69,7 @@ export function buildBrokenLinksMessage(
     links.length > 0
       ? `Link-health cron: ${links.length} newly flagged link${links.length === 1 ? "" : "s"}`
       : "Link-health cron: no newly flagged links",
-    `Checked ${summary.checked} URLs — ${summary.active} active, ${summary.broken} broken, ${summary.expired} expired (${summary.checkedAt}).`,
+    `Checked ${summary.checked} URLs — ${summary.healthy} healthy, ${summary.broken} not found (${summary.newlyBroken} newly marked broken), ${summary.inconclusive} inconclusive, ${summary.rejected} rejected as unsafe (${summary.checkedAt}).`,
   ];
   if (lines.length > 0) message.push("", ...lines);
   if (flagshipRefresh.length > 0) {
