@@ -5,15 +5,18 @@ import Link from "next/link";
 import { getAllResources, getAllResourceSlugs, getResourceBySlug, type Resource } from "@/lib/resources";
 import { getSiteUrl } from "@/lib/site";
 import { relativeTime } from "@/lib/format";
-import { COST_LABELS, DURATION_LABELS, VERIFICATION_LABELS } from "@/lib/resource-labels";
+import { COST_LABELS, DURATION_LABELS } from "@/lib/resource-labels";
+import { verificationSummary } from "@/lib/verification-details";
 import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
 import { ClaimGuideSection } from "@/components/resource/claim-guide";
+import { VerificationFacts } from "@/components/resource/verification-facts";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
 import { ReviewForm } from "@/components/reviews/review-form";
+import { VerifiedStudentBadge } from "@/components/reviews/verified-student-badge";
 import { HelpfulButton, HelpfulVotesProvider } from "@/components/reviews/helpful-votes";
 import { getRatingSummary, getResourceReviews } from "@/lib/reviews";
 import { getGotItCount } from "@/lib/bookmarks";
@@ -203,7 +206,11 @@ export default async function ResourcePage({
                 </Link>
               </DetailRow>
               <DetailRow label="Eligibility">
-                {resource.verificationNeeded ? VERIFICATION_LABELS[resource.verificationNeeded] ?? "Check offer eligibility" : "Check offer eligibility"}
+                {resource.verificationDetails ? (
+                  <a href="#verification" className="hover:underline">{verificationSummary(resource)}</a>
+                ) : (
+                  verificationSummary(resource) ?? "Check offer eligibility"
+                )}
               </DetailRow>
               {resource.duration ? <DetailRow label="Duration">{DURATION_LABELS[resource.duration] ?? resource.duration}</DetailRow> : null}
               {resource.creditCardRequired !== null ? (
@@ -216,6 +223,8 @@ export default async function ResourcePage({
                 </DetailRow>
               ) : null}
             </dl>
+
+            <VerificationFacts details={resource.verificationDetails} />
 
             <ClaimGuideSection slug={resource.slug} />
 
@@ -302,11 +311,7 @@ export default async function ResourcePage({
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                             <RatingStars value={review.rating} />
                             <span className="font-medium">Student</span>
-                            {review.verifiedStudent ? (
-                              <span className="rounded-full border border-emerald-300 px-2 py-0.5 text-xs text-emerald-800 dark:border-emerald-700 dark:text-emerald-300">
-                                Verified student
-                              </span>
-                            ) : null}
+                            {review.verifiedStudent ? <VerifiedStudentBadge /> : null}
                             <span className="text-xs text-muted-foreground">{reviewDate.format(review.createdAt)}</span>
                           </div>
                           {review.comment ? <p className="mt-2 whitespace-pre-line text-sm">{review.comment}</p> : null}

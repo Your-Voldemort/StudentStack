@@ -924,7 +924,7 @@ useKeyboardShortcuts({
         ) : (
           <div className={`${styles.grid} ${viewMode === "list" ? styles.gridList : ""}`}>
             {filtered.slice(0, visibleCount).map((resource) => (
-              <ResourceCard key={resource.id} resource={resource} onTagClick={addTag} />
+              <ResourceCard key={resource.id} resource={resource} onTagClick={addTag} eligibility={eligibility} />
             ))}
           </div>
         )}

@@ -40,6 +40,10 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
             Tell us your branch and year and the directory’s “For you” sort puts the most relevant offers first. Nothing
             is hidden, and you can skip this.
           </p>
+          <p>
+            Want to add how you can prove you’re a student? Use “Set my eligibility” in the directory. Each provider sets
+            its own rules, so nothing you enter guarantees approval.
+          </p>
         </div>
         <div className={styles.formPanel}>
           <form action={completeOnboarding} className={styles.fieldStack}>

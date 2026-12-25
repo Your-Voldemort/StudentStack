@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, isNotNull, lte, sql, type SQL } from "driz
 import { db, schema } from "@/db";
 import { MOCK_CATEGORIES, MOCK_RESOURCES } from "./mock-data";
 import { normalizePagination, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./pagination";
-import type { ResourceEligibility } from "@/db/schema";
+import type { ResourceEligibility, VerificationDetails } from "@/db/schema";
 import { urlMatchKey } from "./submissions";
 import { matchesApiFilters, type ApiFilters } from "./api-filters";
 
@@ -51,6 +51,8 @@ export type Resource = {
   regionLocked: boolean;
   costType: "free" | "discount" | "stipend" | "scholarship" | "credits" | "trial";
   verificationNeeded: "none" | "edu_email" | "github_student_pack" | "student_id" | null;
+  // Source-backed verification facts (issue #144); null when not reviewed.
+  verificationDetails?: VerificationDetails | null;
   creditCardRequired: boolean | null;
   duration: "one_time" | "one_year" | "while_student" | "lifetime" | null;
   deadline: number | null;
@@ -102,6 +104,7 @@ const resourceColumns = {
   regionLocked: resources.regionLocked,
   costType: resources.costType,
   verificationNeeded: resources.verificationNeeded,
+  verificationDetails: resources.verificationDetails,
   creditCardRequired: resources.creditCardRequired,
   duration: resources.duration,
   deadline: resources.deadline,
@@ -658,6 +661,23 @@ export async function countPendingByUser(userId: string): Promise<number> {
     .from(resources)
     .where(and(eq(resources.submittedBy, userId), eq(resources.approved, false)));
   return Number(row?.count ?? 0);
+}
+
+export type ContributorHistory = { approved: number; pending: number };
+
+/** Context for reviewers (issue #148): how many offers each student has live and waiting. */
+export async function getContributorHistory(userIds: string[]): Promise<Map<string, ContributorHistory>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      userId: resources.submittedBy,
+      approved: sql<string>`count(*) filter (where ${resources.approved})`,
+      pending: sql<string>`count(*) filter (where not ${resources.approved})`,
+    })
+    .from(resources)
+    .where(inArray(resources.submittedBy, [...new Set(userIds)]))
+    .groupBy(resources.submittedBy);
+  return new Map(rows.map((r) => [r.userId ?? "", { approved: Number(r.approved), pending: Number(r.pending) }]));
 }
 
 // Matches on urlMatchKey(): ignores case, protocol, a leading "www.", the

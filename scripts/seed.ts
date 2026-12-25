@@ -8,10 +8,12 @@
 // refreshed. The admin-editable columns (verificationNeeded,
 // creditCardRequired, duration) are backfilled only where currently NULL so
 // manual /admin corrections survive a re-seed, and status is left untouched
-// so link-health verdicts (broken/expired) are preserved.
+// so link-health verdicts (broken/expired) are preserved. verificationDetails
+// is never changed on an existing row. The rules are in seed-rows.ts.
 import { sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { normalizeAll } from "./normalize-data";
+import { RESOURCE_CONFLICT_SET, toResourceRow } from "./seed-rows";
 
 async function main() {
   const { categories, resources, report } = normalizeAll(process.cwd());
@@ -37,69 +39,12 @@ async function main() {
   const resourceRows = resources.map((r) => {
     const categoryId = categoryIdBySlug.get(r.categorySlug);
     if (!categoryId) throw new Error(`unknown category slug ${r.categorySlug}`);
-    return {
-      slug: r.slug,
-      name: r.name,
-      tagline: r.tagline,
-      description: r.description,
-      url: r.url,
-      hasStaticClaimUrl: r.hasStaticClaimUrl,
-      categoryId,
-      tags: r.tags,
-      region: r.region,
-      regions: r.regions,
-      regionLocked: r.regionLocked,
-      costType: r.costType,
-      verificationNeeded: r.verificationNeeded ?? null,
-      creditCardRequired: r.creditCardRequired ?? null,
-      duration: r.duration ?? null,
-      kind: r.kind ?? "perk",
-      opensAt: r.opensAt ?? null,
-      deadline: r.deadline ?? null,
-      recurrence: r.recurrence ?? null,
-      amount: r.amount ?? null,
-      provider: r.provider ?? null,
-      eligibility: r.eligibility ?? null,
-      status: r.status,
-      createdAt: now,
-      updatedAt: now,
-    };
+    return toResourceRow(r, categoryId, now);
   });
 
   await db.insert(schema.resources).values(resourceRows).onConflictDoUpdate({
     target: schema.resources.slug,
-    set: {
-      name: sql`excluded."name"`,
-      tagline: sql`excluded."tagline"`,
-      description: sql`excluded."description"`,
-      url: sql`excluded."url"`,
-      hasStaticClaimUrl: sql`excluded."has_static_claim_url"`,
-      categoryId: sql`excluded."category_id"`,
-      tags: sql`excluded."tags"`,
-      region: sql`excluded."region"`,
-      regions: sql`excluded."regions"`,
-      regionLocked: sql`excluded."region_locked"`,
-      costType: sql`excluded."cost_type"`,
-      // Backfill only: COALESCE keeps the stored value whenever an admin
-      // has set one by hand (non-NULL), and takes the derived value only
-      // for rows that were never populated.
-      verificationNeeded: sql`COALESCE(${schema.resources.verificationNeeded}, excluded."verification_needed")`,
-      creditCardRequired: sql`COALESCE(${schema.resources.creditCardRequired}, excluded."credit_card_required")`,
-      duration: sql`COALESCE(${schema.resources.duration}, excluded."duration")`,
-      // Opportunity fields (issue #79). The curated flagship file is the
-      // reviewed source of truth for dates, so a non-NULL seeded value wins
-      // and a new cycle's dates land on re-seed; NULL never wipes a date an
-      // admin entered. Kind/amount/provider/recurrence/eligibility are
-      // backfilled only where still NULL (or 'perk'), like the fields above.
-      kind: sql`CASE WHEN ${schema.resources.kind} = 'perk' THEN excluded."kind" ELSE ${schema.resources.kind} END`,
-      opensAt: sql`COALESCE(excluded."opens_at", ${schema.resources.opensAt})`,
-      deadline: sql`COALESCE(excluded."deadline", ${schema.resources.deadline})`,
-      recurrence: sql`COALESCE(${schema.resources.recurrence}, excluded."recurrence")`,
-      amount: sql`COALESCE(${schema.resources.amount}, excluded."amount")`,
-      provider: sql`COALESCE(${schema.resources.provider}, excluded."provider")`,
-      eligibility: sql`COALESCE(${schema.resources.eligibility}, excluded."eligibility")`,
-      updatedAt: sql`excluded."updated_at"`,
-    },
+    set: RESOURCE_CONFLICT_SET,
   });
 
   console.log(`Seeded ${categories.length} categories and ${resources.length} resources.`);

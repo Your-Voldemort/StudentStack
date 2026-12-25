@@ -6,6 +6,8 @@ import { db, schema } from "@/db";
 import { verifyAdmin } from "@/lib/admin/auth";
 import { markCandidateReviewed } from "@/lib/ingestion/queries";
 import { parseOpportunityFields } from "@/lib/admin/opportunity-fields";
+import { parseVerificationDetails } from "@/lib/verification-details";
+import type { ResourceFormState } from "@/components/admin/resource-form-shell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function parseTags(raw: FormDataEntryValue | null): string[] {
@@ -21,8 +23,11 @@ function refreshPublicPages() {
   revalidatePath("/deadlines");
 }
 
-export async function createResource(formData: FormData) {
+export async function createResource(_state: ResourceFormState, formData: FormData): Promise<ResourceFormState> {
   await verifyAdmin();
+
+  const verification = parseVerificationDetails(formData);
+  if (!verification.ok) return { errors: verification.errors };
 
   const categoryId = Number(formData.get("categoryId"));
 
@@ -43,6 +48,7 @@ export async function createResource(formData: FormData) {
       | "github_student_pack"
       | "student_id"
       | null,
+    verificationDetails: verification.value,
     creditCardRequired:
       formData.get("creditCardRequired") === "true"
         ? true
@@ -70,8 +76,15 @@ export async function createResource(formData: FormData) {
   redirect(candidateId ? "/admin/ingestion" : "/admin");
 }
 
-export async function updateResource(id: number, formData: FormData) {
+export async function updateResource(
+  id: number,
+  _state: ResourceFormState,
+  formData: FormData,
+): Promise<ResourceFormState> {
   await verifyAdmin();
+
+  const verification = parseVerificationDetails(formData);
+  if (!verification.ok) return { errors: verification.errors };
 
   const categoryId = Number(formData.get("categoryId"));
   const urlRaw = String(formData.get("url") ?? "");
@@ -95,6 +108,7 @@ export async function updateResource(id: number, formData: FormData) {
         | "github_student_pack"
         | "student_id"
         | null,
+      verificationDetails: verification.value,
       creditCardRequired:
         formData.get("creditCardRequired") === "true"
           ? true

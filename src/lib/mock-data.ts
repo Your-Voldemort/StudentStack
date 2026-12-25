@@ -1,5 +1,6 @@
 import type { Category, Resource } from "./resources";
 import { FLAGSHIP_OPPORTUNITIES } from "./flagship-opportunities";
+import { pilotVerification } from "./verification-details";
 
 export const MOCK_CATEGORIES: Category[] = [
   { id: 1, slug: "development-tools", name: "Development Tools", icon: "dev" },
@@ -349,4 +350,8 @@ for (const [i, f] of FLAGSHIP_OPPORTUNITIES.entries()) {
     provider: f.provider,
     eligibility: f.eligibility ?? null,
   });
+}
+
+for (const resource of MOCK_RESOURCES) {
+  resource.verificationDetails = pilotVerification(resource.slug);
 }

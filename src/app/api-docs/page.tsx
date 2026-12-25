@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getSiteUrl } from "@/lib/site";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { passFontVariables } from "@/lib/fonts";
+import { REQUIREMENT_LABELS } from "@/lib/verification-details";
 import homeStyles from "@/components/home/brand.module.css";
 import dirStyles from "@/components/directory/directory.module.css";
 
@@ -90,6 +91,42 @@ export default function ApiDocsPage() {
               Dates (<Code>deadline</Code>, <Code>opensAt</Code>, <Code>lastVerifiedAt</Code>) are Unix epoch
               milliseconds. Invalid parameters return <Code>400</Code> with an <Code>error</Code> message.
             </p>
+            <h3 className="text-base font-semibold">Verification fields</h3>
+            <p className="text-sm">
+              <Code>verificationNeeded</Code> is a single best guess. Its value <Code>none</Code> means no requirement
+              was found, not that the provider confirmed there is none. <Code>verificationDetails</Code> holds facts
+              checked against the provider&apos;s own page, or <Code>null</Code> if nobody has reviewed them yet:
+            </p>
+            <Block>{`"verificationDetails": {
+  "outcome": "required",
+  "match": "all",
+  "requirements": ["academic_email", "third_party_check"],
+  "verifier": "SheerID",
+  "sourceUrl": "https://…",
+  "checkedOn": "2026-12-25"
+}`}</Block>
+            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+              <li>
+                <Code>outcome</Code>: <Code>required</Code>, or <Code>not_required</Code> when the source says so.
+              </li>
+              <li>
+                <Code>requirements</Code>: any of {Object.keys(REQUIREMENT_LABELS).map((r, i) => (
+                  <span key={r}>
+                    {i > 0 ? ", " : ""}
+                    <Code>{r}</Code>
+                  </span>
+                ))}. An empty list with <Code>required</Code> means the method isn&apos;t confirmed.
+              </li>
+              <li>
+                <Code>match</Code>: <Code>all</Code> if every requirement is needed, <Code>any</Code> if one is enough.
+                Present only with two or more requirements.
+              </li>
+              <li>
+                <Code>verifier</Code>, <Code>emailDomains</Code> and <Code>note</Code> are left out when not confirmed.
+                In <Code>emailDomains</Code>, <Code>.edu</Code> means any address ending that way and{" "}
+                <Code>example.edu</Code> means only that domain.
+              </li>
+            </ul>
           </section>
 
           <section className="mb-10 flex flex-col gap-4" aria-labelledby="one-heading">
