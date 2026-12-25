@@ -25,6 +25,9 @@ import { VerifiedStudentBadge } from "@/components/reviews/verified-student-badg
 import { HelpfulButton, HelpfulVotesProvider } from "@/components/reviews/helpful-votes";
 import { getRatingSummary, getResourceReviews } from "@/lib/reviews";
 import { getGotItCount } from "@/lib/bookmarks";
+import { getClaimSummary } from "@/lib/claim-outcome-store";
+import { ClaimOutcomeForm } from "@/components/claim-outcomes/claim-outcome-form";
+import { ClaimSummarySection } from "@/components/claim-outcomes/claim-summary";
 import { formatRating, parseReviewSort, type RatingSummary } from "@/lib/review-rules";
 import { passFontVariables } from "@/lib/fonts";
 import homeStyles from "@/components/home/brand.module.css";
@@ -133,11 +136,12 @@ export default async function ResourcePage({
   const resource = await getCachedResourceBySlug(slug);
   if (!resource) notFound();
   const reviewSort = parseReviewSort(resolvedSearchParams.reviews);
-  const [reviews, rating, gotItCount, allResources] = await Promise.all([
+  const [reviews, rating, gotItCount, allResources, claimSummary] = await Promise.all([
     getResourceReviews(resource.id, reviewSort),
     getRatingSummary(resource.id),
     getGotItCount(resource.id),
     getAllResources(),
+    getClaimSummary(resource.id),
   ]);
 
   const siteUrl = getSiteUrl();
@@ -282,6 +286,16 @@ export default async function ResourcePage({
                 </ul>
               </section>
             ) : null}
+
+            <section aria-labelledby="claim-outcomes-heading" className="mb-12 max-w-2xl">
+              <h2 id="claim-outcomes-heading" className="mb-3 text-xl font-semibold">
+                What happened when students claimed it
+              </h2>
+              <ClaimSummarySection summary={claimSummary} />
+              <div className="mt-4">
+                <ClaimOutcomeForm resourceId={resource.id} />
+              </div>
+            </section>
 
             <section aria-labelledby="reviews-heading" className="mb-12">
               <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">

@@ -341,6 +341,27 @@ export const deadlineObservations = pgTable(
   (t) => [uniqueIndex("deadline_observations_pending_idx").on(t.slug, t.currentText).where(sql`status = 'pending'`)],
 ).enableRLS();
 
+// What a student says happened when they tried to claim an offer (issue #149).
+// Private: only the rough summary in src/lib/claim-outcomes.ts is public.
+// Deliberately has no note, country, verification method, or email domain.
+// Deleted after 180 days.
+export const claimOutcomes = pgTable(
+  "claim_outcomes",
+  {
+    id: serial("id").primaryKey(),
+    resourceId: integer("resource_id")
+      .notNull()
+      .references(() => resources.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    outcome: text("outcome", {
+      enum: ["worked", "verification_rejected", "region_unavailable", "unexpected_payment", "benefit_not_applied", "other"],
+    }).notNull(),
+    // When the student last answered; changing the answer moves it.
+    reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("claim_outcomes_resource_user_unique").on(t.resourceId, t.userId)],
+).enableRLS();
+
 export const clickEvents = pgTable("click_events", {
   id: serial("id").primaryKey(),
   resourceId: integer("resource_id")

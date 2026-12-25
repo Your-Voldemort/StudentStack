@@ -233,6 +233,32 @@ change. If a page stays inconclusive, fix its label or remove it from the list.
 **Roll back:** deploy the old code, then drop `deadline_observations` and `deadline_watch_sources` if
 you no longer need the review history.
 
+### Claim outcome reports
+
+Signed-in students can say what happened when they tried to claim an offer. The rules and limits are in
+`src/lib/claim-outcomes.ts`; rows are in `claim_outcomes`.
+
+- **Keep it separate.** Never use these reports to change or calculate anything else: approval, status,
+  deadlines, `lastVerifiedAt`, verification facts, eligibility, ranking, ratings, or "got it" counts.
+  Reviews and bookmarks are never turned into reports.
+- **Collect little.** One outcome from a fixed list. No note, country, verification method, email
+  domain, or proof. A breakdown by country or method was tried and dropped: shown next to the overall
+  result, it could reveal exact answers in small groups.
+- **Public view.** Only `summarizeClaims()` output may reach a page, and none of it is in the API. It
+  needs 10 students in the last 180 days. Outcomes with fewer
+  than 3 reports are left out, totals are rounded down to a multiple of 5, and shares are words ("Most", "Many", "A few"). Percentages, or other cutoffs, can
+  reveal exact counts in small groups. A test tries every combination, so keep it passing.
+- **One per student.** Answering again replaces the row. An account can report on 20 offers a day.
+- **Moderation.** `/admin/claim-outcomes` lists the newest reports under an account code, never a user
+  ID or email. Remove one report or all from an account; the offer stays as it is. Being negative is not
+  a reason to remove a report.
+- **Retention.** The weekly link-health cron deletes reports older than 180 days. When you delete an
+  account on request, also delete its `claim_outcomes` rows by `user_id`.
+
+**Deploy:** apply migration `0019` before the new code. It adds one table and changes no existing one.
+**Roll back:** deploy the old code, then drop `claim_outcomes`. Don't keep it: without the new code
+nothing deletes old reports and students can't remove theirs.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

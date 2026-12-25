@@ -4,6 +4,7 @@ import { fakeDb } from "@/test/fake-db";
 import { dnsResolver } from "@/lib/ssrf";
 import { notifyBrokenLinks } from "@/lib/admin-notify";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
+import { deleteOldClaimReports } from "@/lib/claim-outcome-store";
 import { GET } from "./route";
 
 vi.mock("@/db", async () => {
@@ -11,6 +12,7 @@ vi.mock("@/db", async () => {
   return { db: fakeDb.db, schema: await import("@/db/schema") };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/claim-outcome-store", () => ({ deleteOldClaimReports: vi.fn(async () => 0) }));
 vi.mock("@/lib/admin-notify", () => ({ notifyBrokenLinks: vi.fn(async () => ({ sent: true })) }));
 vi.mock("@/lib/flagship-freshness", () => ({ flagshipsNeedingRefresh: vi.fn(() => []) }));
 
@@ -177,6 +179,17 @@ describe("GET /api/cron/link-health", () => {
       row({ id: 4, url: "http://internal.example/" }),
     ]);
     expect(summary).toMatchObject({ checked: 4, healthy: 1, broken: 1, inconclusive: 1, rejected: 1, newlyBroken: 1 });
+  });
+
+  it("deletes old claim reports, and still checks links if that fails (issue #149)", async () => {
+    respond(200);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(deleteOldClaimReports).mockRejectedValueOnce(new Error("db"));
+    expect((await run([row()])).summary).toMatchObject({ healthy: 1 });
+    expect(deleteOldClaimReports).toHaveBeenCalledOnce();
+    vi.mocked(deleteOldClaimReports).mockClear();
+    expect((await callCron("Bearer wrong")).status).toBe(401);
+    expect(deleteOldClaimReports).not.toHaveBeenCalled();
   });
 
   it("still expires or rolls over passed deadlines, whatever the links do", async () => {

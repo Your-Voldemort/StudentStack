@@ -152,6 +152,14 @@ export default function PrivacyPage() {
                   Reports about an offer (a broken link, wrong details, a fee, or a possible scam) and any note you
                   attach. We don&rsquo;t record who sent a report, and only administrators can read the notes.
                 </li>
+                <li>
+                  If you choose to tell us, what happened when you tried to claim an offer, picked from a short list. We
+                  don&rsquo;t ask for a note, your country, how you verified, or any proof. We store it with your account
+                  so you can change it, and so each student counts once. Other people only see rough totals,
+                  and only when at least 10 students have answered in the last 180 days. Administrators can see and
+                  remove answers under a code, not your name or email. We never use them to decide what you are
+                  eligible for.
+                </li>
                 <li>Feedback form submissions: name, email, optional phone number, subject, category, and message. These are stored privately for administrators; when configured, a notification containing them is sent through Gmail.</li>
                 <li>Whether you want the weekly email digest.</li>
               </ul>
@@ -297,7 +305,7 @@ export default function PrivacyPage() {
                   [
                     "Supabase",
                     "Authentication and Postgres database",
-                    "Account, profile, bookmarks, reviews, submissions, feedback, click events.",
+                    "Account, profile, bookmarks, reviews, claim answers, submissions, feedback, click events.",
                   ],
                   [
                     "Vercel",
@@ -335,6 +343,10 @@ export default function PrivacyPage() {
                 <li>
                   Click events: kept to produce the &ldquo;most clicked&rdquo; sort and aggregate statistics; raw rows
                   are removed once they are no longer needed for those counts.
+                </li>
+                <li>
+                  What happened when you claimed an offer: 180 days after your last answer, then deleted in the next
+                  weekly clean-up, or sooner if you remove it on the offer&rsquo;s page.
                 </li>
                 <li>Offer reports and notes: while we need them to explain what we decided about a listing.</li>
                 <li>Page-level analytics are aggregate only; retention follows our hosting provider&rsquo;s policy.</li>

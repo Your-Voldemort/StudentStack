@@ -134,6 +134,13 @@
       "when": 1798227134402,
       "tag": "0018_deadline_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798228408842,
+      "tag": "0019_claim_outcomes",
+      "breakpoints": true
     }
   ]
 }

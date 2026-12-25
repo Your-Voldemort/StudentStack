@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { checkUrl, deadlineRollover, isRejectedUrl, resolveStatusTransition, runWithConcurrency } from "@/lib/link-health";
 import { notifyBrokenLinks, type BrokenLink, type LinkHealthSummary } from "@/lib/admin-notify";
+import { deleteOldClaimReports } from "@/lib/claim-outcome-store";
 import { FLAGSHIP_OPPORTUNITIES } from "@/lib/flagship-opportunities";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
 
@@ -46,6 +47,14 @@ export async function GET(request: Request) {
       .update(schema.resources)
       .set(rollover.action === "expire" ? { status: "expired", updatedAt: rolloverNow } : { deadline: null, deadlineDetails: null, updatedAt: rolloverNow })
       .where(eq(schema.resources.id, row.id));
+  }
+
+  // Issue #149: student claim reports are kept for 180 days. A failure here must
+  // not stop the link checks; the next weekly run deletes whatever is left.
+  try {
+    console.log(`claim-outcomes: ${await deleteOldClaimReports(rolloverNow)} old report(s) deleted.`);
+  } catch (error) {
+    console.error("claim-outcomes: cleanup failed:", error instanceof Error ? error.name : "unknown error");
   }
 
   // Only link-checkable, admin-APPROVED resources — unapproved submissions
