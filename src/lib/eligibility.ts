@@ -1,4 +1,5 @@
 import type { Resource } from "@/lib/resources";
+import type { VerificationDetails, VerificationRequirement } from "@/db/schema";
 import { worksInIndia } from "@/lib/directory-filters";
 
 // Accountless eligibility profile (issue #84). Lives in localStorage first
@@ -15,6 +16,12 @@ export type EligibilityProfile = {
   hasEduEmail?: boolean;
   hasGithubPack?: boolean;
   hasStudentId?: boolean;
+  // Added in #145. The domain only ("ox.ac.uk"), never the full address.
+  emailDomain?: string;
+  hasEnrollmentProof?: boolean;
+  // Set when the student saves the form that asks the #145 questions. Older
+  // profiles lack it and keep matching on verificationNeeded alone.
+  version?: 2;
 };
 
 export const DEFAULT_ELIGIBILITY: EligibilityProfile = { country: "IN" };
@@ -82,7 +89,7 @@ type EligibilityCheck = EligibilityReason & {
 
 type EligibilityResource = Pick<
   Resource,
-  "verificationNeeded" | "region" | "regions" | "regionLocked" | "eligibility"
+  "verificationNeeded" | "verificationDetails" | "region" | "regions" | "regionLocked" | "eligibility"
 >;
 
 const VERIFICATION_CHECKS = {
@@ -91,7 +98,71 @@ const VERIFICATION_CHECKS = {
   student_id: { flag: "hasStudentId", label: "a student ID" },
 } as const;
 
+/** "example.edu" accepts that domain only; ".ac.uk" accepts any domain ending in it. */
+function acceptsDomain(accepted: string[], domain: string): boolean {
+  return accepted.some((a) => (a.startsWith(".") ? domain.endsWith(a) : domain === a));
+}
+
+type RequirementResult = { result: "met" | "unmet" | "unknown"; name: string };
+
+function checkRequirement(
+  requirement: VerificationRequirement,
+  details: VerificationDetails,
+  p: EligibilityProfile,
+): RequirementResult {
+  const owned = (has: boolean | undefined, name: string): RequirementResult => ({ result: has ? "met" : "unmet", name });
+  switch (requirement) {
+    case "github_education":
+      return owned(p.hasGithubPack, "GitHub Student Pack");
+    case "student_id":
+      return owned(p.hasStudentId, "a student ID");
+    case "enrollment_document":
+      return owned(p.hasEnrollmentProof, "proof of enrollment");
+    case "academic_email": {
+      const domains = details.emailDomains;
+      const name = domains?.length ? `a school email (${domains.join(", ")})` : "a school email the provider accepts";
+      if (!p.emailDomain && !p.hasEduEmail) return { result: "unmet", name };
+      // Having a school email doesn't show that this provider accepts it.
+      if (!domains?.length || !p.emailDomain) return { result: "unknown", name };
+      return { result: acceptsDomain(domains, p.emailDomain) ? "met" : "unmet", name };
+    }
+    default:
+      // Only the service itself can say whether a student passes.
+      return { result: "unknown", name: `a check by ${details.verifier ?? "a verification service"}` };
+  }
+}
+
+// Matches the source-backed facts from #144. Other offers' rules, the
+// student's country, and familiar-looking domains are never used as a guess.
+function checkVerificationDetails(details: VerificationDetails, p: EligibilityProfile): EligibilityCheck {
+  if (details.outcome === "not_required") {
+    return { state: "match", label: "The provider says no student verification is required" };
+  }
+  const results = details.requirements.map((r) => checkRequirement(r, details, p));
+  const names = (result: RequirementResult["result"]) => results.filter((r) => r.result === result).map((r) => r.name);
+  const [met, unmet, unknown] = [names("met"), names("unmet"), names("unknown")];
+
+  if (details.match === "any") {
+    if (met.length) return { state: "match", label: `You said you have ${met.join(" and ")}, one of the accepted options` };
+    if (unknown.length) return { state: "unknown", label: `Check whether you can use ${unknown.join(" or ")}` };
+    return { state: "attention", label: `Requires ${unmet.join(" or ")}, not confirmed in your profile`, excludes: true };
+  }
+  if (unmet.length) {
+    return { state: "attention", label: `Requires ${unmet.join(" and ")}, not confirmed in your profile`, excludes: true };
+  }
+  if (unknown.length) return { state: "unknown", label: `Check that you can use ${unknown.join(" and ")}` };
+  return { state: "match", label: `You said you have ${met.join(" and ")}` };
+}
+
 function checkVerification(r: EligibilityResource, p: EligibilityProfile): EligibilityCheck {
+  const details = r.verificationDetails;
+  if (p.version === 2 && details && (details.outcome === "not_required" || details.requirements.length)) {
+    return checkVerificationDetails(details, p);
+  }
+  if (p.version === 2 && p.emailDomain && r.verificationNeeded === "edu_email") {
+    // Nobody has reviewed which domains this offer accepts.
+    return { state: "unknown", label: "Check that the provider accepts your school email" };
+  }
   if (r.verificationNeeded === "none") return { state: "unknown", label: "No student verification listed" };
   const check = r.verificationNeeded ? VERIFICATION_CHECKS[r.verificationNeeded] : undefined;
   if (!check) return { state: "unknown", label: "Verification method not reviewed yet" };
@@ -177,6 +248,13 @@ export function explainEligibility(r: EligibilityResource, p: EligibilityProfile
     .sort((a, b) => REASON_ORDER[a.state] - REASON_ORDER[b.state]);
 }
 
+/** The domain of a school email, or null. Refuses a full address so it can't be stored. */
+export function parseEmailDomain(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const domain = raw.trim().toLowerCase().replace(/^@/, "");
+  return /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(domain) ? domain : null;
+}
+
 // Tolerates anything found in localStorage or sent by a client.
 export function parseEligibilityProfile(raw: unknown): EligibilityProfile | null {
   if (!raw || typeof raw !== "object") return null;
@@ -190,5 +268,9 @@ export function parseEligibilityProfile(raw: unknown): EligibilityProfile | null
   if (o.hasEduEmail === true) profile.hasEduEmail = true;
   if (o.hasGithubPack === true) profile.hasGithubPack = true;
   if (o.hasStudentId === true) profile.hasStudentId = true;
+  if (o.hasEnrollmentProof === true) profile.hasEnrollmentProof = true;
+  const emailDomain = parseEmailDomain(o.emailDomain);
+  if (emailDomain) profile.emailDomain = emailDomain;
+  if (o.version === 2) profile.version = 2;
   return profile;
 }

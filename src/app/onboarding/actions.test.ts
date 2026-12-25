@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { redirect } from "next/navigation";
-import { saveEligibility, saveProfile } from "@/lib/profiles";
+import { clearEligibility, saveEligibility, saveProfile } from "@/lib/profiles";
 import { completeOnboarding, syncEligibility } from "./actions";
 
 const getUser = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({ auth: { getUser } }),
 }));
-vi.mock("@/lib/profiles", () => ({ saveEligibility: vi.fn(), saveProfile: vi.fn() }));
+vi.mock("@/lib/profiles", () => ({ clearEligibility: vi.fn(), saveEligibility: vi.fn(), saveProfile: vi.fn() }));
 // Like Next's redirect(), stop the action at the call.
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
@@ -69,6 +69,21 @@ describe("syncEligibility", () => {
   it("saves the parsed profile, not the raw input", async () => {
     expect(await syncEligibility({ country: "us", level: "UG", isAdmin: true })).toEqual({ ok: true });
     expect(saveEligibility).toHaveBeenCalledWith("user-1", { country: "US", level: "UG" });
+  });
+
+  it("clears the synced copy only for an explicit null from a signed-in student", async () => {
+    expect(await syncEligibility(undefined)).toEqual({ ok: false });
+    getUser.mockResolvedValueOnce({ data: { user: null } });
+    expect(await syncEligibility(null)).toEqual({ ok: false });
+    expect(clearEligibility).not.toHaveBeenCalled();
+    expect(await syncEligibility(null)).toEqual({ ok: true });
+    expect(clearEligibility).toHaveBeenCalledWith("user-1");
+    expect(saveEligibility).not.toHaveBeenCalled();
+  });
+
+  it("never passes on a full email address", async () => {
+    await syncEligibility({ country: "GB", emailDomain: "me@ox.ac.uk", version: 2 });
+    expect(saveEligibility).toHaveBeenCalledWith("user-1", { country: "GB", version: 2 });
   });
 
   it("reports a failed save", async () => {

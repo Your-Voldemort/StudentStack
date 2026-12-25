@@ -54,6 +54,9 @@ export async function saveEligibility(userId: string, eligibility: EligibilityPr
       hasEduEmail: eligibility.hasEduEmail,
       hasGithubPack: eligibility.hasGithubPack,
       hasStudentId: eligibility.hasStudentId,
+      hasEnrollmentProof: eligibility.hasEnrollmentProof,
+      emailDomain: eligibility.emailDomain,
+      version: eligibility.version,
     },
     completedOnboarding: true,
     updatedAt: now,
@@ -62,6 +65,15 @@ export async function saveEligibility(userId: string, eligibility: EligibilityPr
     .insert(schema.profiles)
     .values({ userId, ...fields })
     .onConflictDoUpdate({ target: schema.profiles.userId, set: fields });
+}
+
+// "Clear" in the eligibility sheet. Branch and year go too, because the sheet
+// saves them and they would otherwise bring a profile back on the next visit.
+export async function clearEligibility(userId: string): Promise<void> {
+  await db
+    .update(schema.profiles)
+    .set({ branch: null, year: null, eligibility: null, updatedAt: new Date() })
+    .where(eq(schema.profiles.userId, userId));
 }
 
 // Per-user deadlines feed (issue #84). 32 random bytes, URL-safe.

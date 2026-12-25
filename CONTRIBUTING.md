@@ -108,6 +108,14 @@ student. Admins edit it under "Verification facts" on the resource form, and it 
   changes them on a row that exists, so enter those in `/admin`.
 - **Never collect** students' email addresses, IDs, or documents.
 
+**Matching.** `src/lib/eligibility.ts` compares these facts with the student's profile, so a wrong
+fact hides or shows offers. An accepted domain list is per offer: `.ac.uk` on one offer says
+nothing about another, and country or a familiar ending is never used as a guess. If the facts
+don't settle it, the offer stays visible as "Can't check". Offers nobody has reviewed, and profiles
+saved before these questions existed (no `version: 2`), still match on `verificationNeeded`.
+Profiles store the email domain only, never the address, and a match never means the provider will
+approve the student.
+
 **Deploy:** apply migration `0014` before the new code. Every resource query reads the new
 column, so without it the site falls back to sample data. Existing rows start as not reviewed.
 **Roll back:** deploy the old code first; it ignores the column. Only then, if you need to,

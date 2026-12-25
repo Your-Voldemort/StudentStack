@@ -132,8 +132,10 @@ export default function PrivacyPage() {
               <ul className="flex list-disc flex-col gap-2 pl-5">
                 <li>Branch, year of study, and whether you finished onboarding.</li>
                 <li>
-                  An optional eligibility profile: country, state, degree level, field of study, and three yes/no flags
-                  (college email, GitHub Student Pack, student ID). This is what powers &ldquo;Only what I&rsquo;m
+                  An optional eligibility profile: country, state, degree level, field of study, the ways you can
+                  verify as a student (school email, GitHub Student Pack, student ID, proof of enrollment), and your
+                  school email&rsquo;s domain. We ask only for the part after the @, never the full address or any
+                  document. This is what powers &ldquo;Only what I&rsquo;m
                   eligible for&rdquo;.
                 </li>
                 <li>Bookmarks and their status: interested, applied, got it, or rejected.</li>
@@ -234,7 +236,7 @@ export default function PrivacyPage() {
                   ],
                   [
                     <Code key="e">studentstack:eligibility:v1</Code>,
-                    "Your optional eligibility profile: country, state, level, field, and the three verification flags.",
+                    "Your optional eligibility profile: country, state, level, year, field, verification methods, and school email domain.",
                   ],
                   [
                     <Code key="o">studentstack:eligible-only:v1</Code>,

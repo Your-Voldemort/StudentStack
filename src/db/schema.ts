@@ -178,6 +178,9 @@ export const profiles = pgTable("profiles", {
     hasEduEmail?: boolean;
     hasGithubPack?: boolean;
     hasStudentId?: boolean;
+    hasEnrollmentProof?: boolean;
+    emailDomain?: string; // domain only, never the full address (issue #145)
+    version?: 2;
   }>(),
   // Secret for the per-user /u/[token]/deadlines.ics feed (issue #84).
   // Calendar apps can't send cookies, so the URL itself is the credential.
