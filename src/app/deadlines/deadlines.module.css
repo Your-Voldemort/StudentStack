@@ -165,8 +165,12 @@
 
 .feedBtn:hover {
   border-color: var(--d-purple-soft);
-  color: var(--d-purple-ink);
+  color: var(--d-purple-soft);
   background: color-mix(in srgb, var(--d-purple-soft) 12%, transparent);
+}
+
+:global(.light) .feedBtn:hover {
+  color: var(--d-purple-ink);
 }
 
 /* ---------- Urgency tiers (issue #80, inspired by Brabble.ai) ----------
@@ -193,7 +197,7 @@
 }
 
 .urgencyPast {
-  opacity: 0.85;
+  opacity: 0.9; /* Lower drops the muted text below 4.5:1. */
 }
 
 /* Amount / provider line under the deadline line. */
@@ -223,4 +227,8 @@
   background: color-mix(in srgb, var(--d-purple-soft) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--d-purple-soft) 55%, transparent);
   color: var(--d-purple-soft);
+}
+
+:global(.light) .recurrenceBadge {
+  color: var(--d-purple-ink);
 }

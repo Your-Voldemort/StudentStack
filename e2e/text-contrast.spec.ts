@@ -1,54 +1,10 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { lowContrastText } from './contrast';
 
 // These pages are always dark, but shared components on them used the site's
 // theme colors, which turn dark in light mode and left text unreadable.
-async function lowContrastText(page: Page) {
-  return page.evaluate(() => {
-    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-    // Let the browser turn any CSS color (oklch, color-mix, ...) into RGBA.
-    const rgba = (color: string) => {
-      context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-      return [r, g, b, a / 255];
-    };
-    const blend = (top: number[], below: number[]) =>
-      [0, 1, 2].map((i) => top[i] * top[3] + below[i] * (1 - top[3]));
-    const luminance = (color: number[]) => {
-      const [r, g, b] = color.map((v) => {
-        const c = v / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-
-    const failures = new Set<string>();
-    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const text = walker.currentNode.textContent!.trim();
-      const element = walker.currentNode.parentElement!;
-      if (!text || !element.getClientRects().length || element.closest('.sr-only, script, style')) continue;
-      const style = getComputedStyle(element);
-      if (style.backgroundClip === 'text') continue; // gradient headline
-      const ancestors: Element[] = [];
-      for (let e: Element | null = element; e; e = e.parentElement) ancestors.unshift(e);
-      const background = ancestors.reduce(
-        (below, e) => blend(rgba(getComputedStyle(e).backgroundColor), below),
-        [255, 255, 255]
-      );
-      const [light, dark] = [luminance(blend(rgba(style.color), background)), luminance(background)].sort(
-        (a, b) => b - a
-      );
-      const ratio = (light + 0.05) / (dark + 0.05);
-      if (ratio < 4.5) failures.add(`${ratio.toFixed(1)}: ${text}`);
-    }
-    return [...failures];
-  });
-}
-
 for (const theme of ['light', 'dark']) {
-  for (const path of ['/r/figma', '/compare/design-tools', '/deadlines']) {
+  for (const path of ['/r/figma', '/compare/design-tools', '/deadlines', '/directory']) {
     test(`${path} text is readable with the ${theme} site theme`, async ({ page }) => {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
       await page.goto(path);
@@ -57,3 +13,45 @@ for (const theme of ['light', 'dark']) {
     });
   }
 }
+
+// Nothing sets the .light class yet, but the directory palette supports it.
+test('"Opens again" badges are readable with the light directory palette', async ({ page }) => {
+  await page.goto('/deadlines');
+  await page.evaluate(() => document.documentElement.classList.add('light'));
+  await page.locator('details summary').first().click();
+  const badge = page.getByText(/^Opens again/).first();
+  await expect(badge).toBeVisible();
+  await badge.evaluate((element) => element.setAttribute('data-contrast', ''));
+  expect(await lowContrastText(page, '[data-contrast]')).toEqual([]);
+});
+
+test('feed buttons stay readable on hover', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Touch screens have no hover');
+  await page.goto('/deadlines');
+  const button = page.getByRole('link', { name: /RSS Feed/ });
+  await button.evaluate((element) => {
+    element.style.transition = 'none';
+    element.setAttribute('data-contrast', '');
+  });
+  await button.hover();
+  expect(await lowContrastText(page, '[data-contrast]')).toEqual([]);
+});
+
+test.describe('the contrast check itself', () => {
+  const cases: [name: string, html: string, result: string[]][] = [
+    ['readable text', '<p style="color:#000;background:#fff">ok</p>', []],
+    ['a see-through color', '<div style="background:#000"><p style="background:#fff2;color:#000">x</p></div>', ['1.32: x']],
+    ['a faded ancestor', '<div style="opacity:.3"><p style="color:#000;background:#fff">x</p></div>', ['2.11: x']],
+    ['a gradient background', '<p style="color:#fff;background:linear-gradient(90deg,#000,#fff)">x</p>', ['1.00: x']],
+    ['a gradient that only passes the text color midway', '<p style="color:#808080;background:linear-gradient(#000,#fff)">x</p>', ['1.01: x']],
+    ['readable gradient text', '<div style="background:#000"><p style="color:transparent;background:linear-gradient(#fff,#ddd) text">ok</p></div>', []],
+    ['unreadable gradient text', '<div style="background:#000"><p style="color:transparent;background:linear-gradient(#fff,#111) text">x</p></div>', ['1.11: x']],
+    ['an image', `<p style="background:url('data:image/gif;base64,R0lGODlhAQABAAAAACw=')">x</p>`, ['unknown background: x']],
+  ];
+  for (const [name, html, result] of cases) {
+    test(`handles ${name}`, async ({ page }) => {
+      await page.setContent(`<body><main>${html}</main></body>`);
+      expect(await lowContrastText(page)).toEqual(result);
+    });
+  }
+});
