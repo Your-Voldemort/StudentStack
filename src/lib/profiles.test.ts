@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "@/test/fake-db";
 import {
+  clearEligibility,
   getDigestOptOuts,
   getOrCreateCalendarToken,
   getProfile,
@@ -103,6 +104,24 @@ describe("saveEligibility", () => {
     await saveEligibility("user-1", { country: "IN", field: "Underwater basket weaving" });
     const { set } = fakeDb.call(0, "onConflictDoUpdate")?.args[0] as Upsert;
     expect(set).toMatchObject({ branch: null, year: null });
+  });
+});
+
+describe("verification answers (issue #145)", () => {
+  const answers = { country: "GB", emailDomain: "ox.ac.uk", hasEnrollmentProof: true, version: 2 } as const;
+
+  it("round-trips through the synced copy", async () => {
+    await saveEligibility("user-1", answers);
+    const { set } = fakeDb.call(0, "onConflictDoUpdate")?.args[0] as Upsert;
+    expect(profileToEligibility(profile({ eligibility: set.eligibility as Profile["eligibility"] }))).toEqual(answers);
+  });
+
+  it("clears everything that would bring the profile back", async () => {
+    await clearEligibility("user-1");
+    const set = fakeDb.call(0, "set")?.args[0] as Partial<Profile>;
+    expect(set).toMatchObject({ branch: null, year: null, eligibility: null });
+    expect(profileToEligibility(profile(set))).toBeNull();
+    expect(fakeDb.methods(0)).toContain("where");
   });
 });
 

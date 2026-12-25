@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,7 @@ import {
   DEFAULT_ELIGIBILITY,
   ELIGIBILITY_LEVEL_OPTIONS,
   parseEligibilityProfile,
+  parseEmailDomain,
   type EligibilityProfile,
 } from "@/lib/eligibility";
 import { BRANCHES, YEARS } from "@/lib/personalization";
@@ -78,6 +79,8 @@ function EligibilityForm({
 }) {
   const current = profile ?? DEFAULT_ELIGIBILITY;
   const [country, setCountry] = useState(current.country);
+  const [domainError, setDomainError] = useState(false);
+  const domainRef = useRef<HTMLInputElement>(null);
 
   return (
     <form
@@ -85,6 +88,12 @@ function EligibilityForm({
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        const typedDomain = String(fd.get("emailDomain") ?? "").trim();
+        if (typedDomain && !parseEmailDomain(typedDomain)) {
+          setDomainError(true);
+          domainRef.current?.focus();
+          return;
+        }
         const year = Number(fd.get("year"));
         const next = parseEligibilityProfile({
           country: fd.get("country"),
@@ -95,6 +104,9 @@ function EligibilityForm({
           hasEduEmail: fd.get("hasEduEmail") === "on",
           hasGithubPack: fd.get("hasGithubPack") === "on",
           hasStudentId: fd.get("hasStudentId") === "on",
+          hasEnrollmentProof: fd.get("hasEnrollmentProof") === "on",
+          emailDomain: typedDomain || undefined,
+          version: 2,
         });
         onSave(next);
         onDone();
@@ -156,9 +168,9 @@ function EligibilityForm({
         </select>
       </div>
       <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="mb-1">I have</legend>
+        <legend className="mb-1">I can verify with (optional)</legend>
         <label className="flex items-center gap-2">
-          <input type="checkbox" name="hasEduEmail" defaultChecked={current.hasEduEmail} />a .edu / college email
+          <input type="checkbox" name="hasEduEmail" defaultChecked={current.hasEduEmail} />a school or college email, .edu or not
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" name="hasGithubPack" defaultChecked={current.hasGithubPack} />
@@ -167,7 +179,38 @@ function EligibilityForm({
         <label className="flex items-center gap-2">
           <input type="checkbox" name="hasStudentId" defaultChecked={current.hasStudentId} />a valid student ID
         </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="hasEnrollmentProof" defaultChecked={current.hasEnrollmentProof} />
+          an enrollment letter or other proof of enrollment
+        </label>
       </fieldset>
+      <div className={fieldClass}>
+        <label htmlFor="eligibility-domain">School email domain (optional)</label>
+        <input
+          ref={domainRef}
+          id="eligibility-domain"
+          name="emailDomain"
+          defaultValue={current.emailDomain ?? ""}
+          placeholder="e.g. ox.ac.uk"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          aria-invalid={domainError}
+          aria-describedby={`eligibility-domain-hint${domainError ? " eligibility-domain-error" : ""}`}
+          onChange={() => setDomainError(false)}
+          className={inputClass}
+        />
+        {domainError && (
+          <p id="eligibility-domain-error" role="alert" className="font-medium">
+            Not saved. Enter only the part after the @, like ox.ac.uk.
+          </p>
+        )}
+        <p id="eligibility-domain-hint" className="text-muted-foreground">
+          Only the part after the @. Each provider decides which domains and methods it accepts, so a match here
+          doesn’t guarantee approval.
+        </p>
+      </div>
       <DialogFooter className="gap-2">
         {profile && (
           <button

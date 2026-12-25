@@ -3,7 +3,8 @@ import type { Resource } from "@/lib/resources";
 // Human-readable labels for resource enums, shared by /r/[slug] and
 // /compare/[set].
 export const VERIFICATION_LABELS: Record<string, string> = {
-  none: "No verification required",
+  // "none" is a guess made when no requirement was found (issue #144).
+  none: "None listed, not confirmed",
   edu_email: ".edu university email",
   github_student_pack: "GitHub Student Developer Pack",
   student_id: "Student ID upload",

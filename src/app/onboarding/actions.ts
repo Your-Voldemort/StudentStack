@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { safeNextPath } from "@/lib/auth-redirect";
 import { isBranch, YEARS } from "@/lib/personalization";
-import { saveEligibility, saveProfile } from "@/lib/profiles";
+import { clearEligibility, saveEligibility, saveProfile } from "@/lib/profiles";
 import { parseEligibilityProfile } from "@/lib/eligibility";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -29,16 +29,18 @@ export async function completeOnboarding(formData: FormData) {
 }
 
 // Syncs the localStorage eligibility profile for a signed-in student (issue
-// #84). Signed-out callers get { ok: false } and keep their local copy.
+// #84). null clears the synced copy. Signed-out callers get { ok: false } and
+// keep their local copy.
 export async function syncEligibility(raw: unknown): Promise<{ ok: boolean }> {
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   const profile = parseEligibilityProfile(raw);
-  if (!user || !profile) return { ok: false };
+  if (!user || (!profile && raw !== null)) return { ok: false };
   try {
-    await saveEligibility(user.id, profile);
+    if (profile) await saveEligibility(user.id, profile);
+    else await clearEligibility(user.id);
     return { ok: true };
   } catch (error) {
     console.warn("[profile] eligibility sync failed:", error instanceof Error ? error.message : error);

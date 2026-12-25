@@ -30,6 +30,46 @@ export type ResourceEligibility = {
   fields?: string[]; // e.g. ["CS", "ECE"]
 };
 
+export type VerificationRequirement =
+  | "academic_email"
+  | "third_party_check"
+  | "student_id"
+  | "enrollment_document"
+  | "github_education";
+
+// What an official source says about verifying for an offer (issue #144).
+// A missing optional field means "not confirmed", never "no restriction".
+export type VerificationDetails = {
+  outcome: "required" | "not_required";
+  // Set only when there are two or more requirements: "all" are needed
+  // together, or "any" one of them is enough.
+  match?: "all" | "any";
+  // Empty when verification is required but the source doesn't say how.
+  requirements: VerificationRequirement[];
+  verifier?: string; // e.g. "SheerID"
+  emailDomains?: string[]; // "example.edu" exactly, or ".edu" for any address ending in it
+  note?: string;
+  sourceUrl: string;
+  checkedOn: string; // YYYY-MM-DD
+};
+
+export type SourcedFact = {
+  note?: string;
+  sourceUrl: string;
+  checkedOn: string; // YYYY-MM-DD
+};
+
+// Provider-stated checkout requirements (issue #146), each with its own
+// source. A missing part means "not reviewed", never "no requirement".
+export type CheckoutConstraints = {
+  account?: SourcedFact &
+    (
+      | { rule: "countries"; countries: string[] } // ISO 3166-1 alpha-2; any one of them
+      | { rule: "study_country" } // must match the country the student studies in
+    );
+  currency?: SourcedFact & { currencies: string[] }; // ISO 4217; any one of them
+};
+
 export const RESOURCE_KIND_VALUES = [
   "perk",
   "scholarship",
@@ -83,6 +123,12 @@ export const resources = pgTable("resources", {
   verificationNeeded: text("verification_needed", {
     enum: ["none", "edu_email", "github_student_pack", "student_id"],
   }),
+  // Reviewed facts from an official source. NULL = not reviewed. Never filled
+  // in from verificationNeeded, whose "none" is only a guess (issue #144).
+  verificationDetails: jsonb("verification_details").$type<VerificationDetails>(),
+  // Account region or currency needed to pay. NULL = not reviewed. Separate
+  // from regions / regionLocked, which say where the offer is available.
+  checkoutConstraints: jsonb("checkout_constraints").$type<CheckoutConstraints>(),
   creditCardRequired: boolean("credit_card_required"),
   duration: text("duration", {
     enum: ["one_time", "one_year", "while_student", "lifetime"],
@@ -152,6 +198,9 @@ export const profiles = pgTable("profiles", {
     hasEduEmail?: boolean;
     hasGithubPack?: boolean;
     hasStudentId?: boolean;
+    hasEnrollmentProof?: boolean;
+    emailDomain?: string; // domain only, never the full address (issue #145)
+    version?: 2;
   }>(),
   // Secret for the per-user /u/[token]/deadlines.ics feed (issue #84).
   // Calendar apps can't send cookies, so the URL itself is the credential.
@@ -197,6 +246,14 @@ export const reviewVotes = pgTable(
   },
   (t) => [primaryKey({ columns: [t.reviewId, t.userId] })],
 ).enableRLS();
+
+// Submission attempts per account in the current window (issue #148). One row
+// per student, overwritten in place; see src/lib/submission-limit.ts.
+export const submissionAttempts = pgTable("submission_attempts", {
+  userId: uuid("user_id").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").notNull(),
+}).enableRLS();
 
 export const clickEvents = pgTable("click_events", {
   id: serial("id").primaryKey(),
