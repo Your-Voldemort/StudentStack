@@ -1,24 +1,13 @@
 import type { CheckoutConstraints, SourcedFact } from "@/db/schema";
 import { accountRequirement, currencyRequirement } from "@/lib/checkout-constraints";
-import { formatCheckedDate, isOfficialSourceUrl } from "@/lib/source-facts";
+import { SourceLine } from "./source-line";
 
 function Requirement({ text, fact }: { text: string; fact: SourcedFact }) {
   return (
     <li>
       <p>{text}</p>
       {fact.note ? <p className="mt-1 text-sm">{fact.note}</p> : null}
-      <p className="mt-1 text-sm text-(--d-ink-secondary)">
-        {isOfficialSourceUrl(fact.sourceUrl) ? (
-          <>
-            <a href={fact.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-              Official source: {new URL(fact.sourceUrl).hostname}
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-            ,{" "}
-          </>
-        ) : null}
-        checked on <time dateTime={fact.checkedOn}>{formatCheckedDate(fact.checkedOn)}</time>
-      </p>
+      <SourceLine fact={fact} />
     </li>
   );
 }

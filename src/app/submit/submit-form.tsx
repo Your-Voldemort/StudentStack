@@ -145,6 +145,18 @@ function SubmitFormInner({ categories, onAddAnother }: { categories: Category[];
         </Select>
       </div>
 
+      <Select
+        id="submit-fee"
+        name="feeAnswer"
+        label="Does applying cost money?"
+        hint="For example an application or assessment fee. A fee doesn’t rule an offer out; we check it on the official page."
+        defaultValue={values.feeAnswer ?? "unknown"}
+      >
+        <option value="unknown">Not sure</option>
+        <option value="no">No</option>
+        <option value="yes">Yes</option>
+      </Select>
+
       <Field
         id="submit-credit"
         name="credit"

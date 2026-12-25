@@ -18,6 +18,13 @@ describe("seeding checkout requirements", () => {
     );
     expect(Object.keys(RESOURCE_CONFLICT_SET)).not.toContain("checkoutConstraints");
   });
+
+  it("never guesses a fee, and never undoes an admin's fee or hidden listing", () => {
+    expect(toResourceRow(offer("some-offer"), 1, new Date()).applicationFee).toBeNull();
+    for (const column of ["applicationFee", "approved", "hiddenReason", "hiddenAt"]) {
+      expect(Object.keys(RESOURCE_CONFLICT_SET)).not.toContain(column);
+    }
+  });
 });
 
 describe("seeding verification facts", () => {

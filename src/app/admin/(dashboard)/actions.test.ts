@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyAdmin } from "@/lib/admin/auth";
 import { fakeDb } from "@/test/fake-db";
-import { createResource, updateResource } from "./actions";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { approveSubmission, createResource, rejectSubmission, updateResource } from "./actions";
 
 vi.mock("@/db", async () => {
   const { fakeDb } = await import("@/test/fake-db");
@@ -49,6 +51,20 @@ function form(over: Record<string, string> = {}) {
   return fd;
 }
 
+describe("approving and rejecting submissions", () => {
+  const where = () => new PgDialect().sqlToQuery(fakeDb.call(0, "where")!.args[0] as SQL).sql;
+
+  it("never publishes an old report, and never touches a hidden listing", async () => {
+    await approveSubmission(5);
+    expect(where()).toContain("not ('report' = any(");
+    expect(where()).toContain('"hidden_reason" is null');
+    fakeDb.reset();
+    await rejectSubmission(5);
+    expect(fakeDb.methods(0)[0]).toBe("delete");
+    expect(where()).toContain('"hidden_reason" is null');
+  });
+});
+
 // Create and update must both apply the same rules.
 const cases = [
   ["createResource", "values", (fd: FormData) => createResource(idle, fd)],
@@ -92,6 +108,18 @@ describe.each(cases)("%s verification facts", (_name, method, save) => {
     fakeDb.reset();
     await expect(save(form())).rejects.toThrow("NEXT_REDIRECT:/admin");
     expect(written().checkoutConstraints).toBeUndefined();
+  });
+
+  it("saves and clears the application fee, and rejects a bad one", async () => {
+    const fee = { feeOutcome: "required", feeAmount: "500", feeCurrency: "INR", feeSourceUrl: "https://example.com/fee", feeCheckedOn: "2026-12-25" };
+    await expect(save(form(fee))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written().applicationFee).toEqual({ outcome: "required", amount: 500, currency: "INR", sourceUrl: "https://example.com/fee", checkedOn: "2026-12-25" });
+    fakeDb.reset();
+    await expect(save(form({ ...fee, feeOutcome: "" }))).rejects.toThrow("NEXT_REDIRECT:/admin");
+    expect(written().applicationFee).toBeNull();
+    fakeDb.reset();
+    expect((await save(form({ ...fee, feeCurrency: "" }))).errors).toHaveLength(1);
+    expect(fakeDb.queries).toHaveLength(0);
   });
 
   it("reports verification and checkout problems together and writes nothing", async () => {

@@ -148,7 +148,10 @@ export default function PrivacyPage() {
                   How many offers you tried to submit in the current hour, to limit spam. We keep one count per account
                   and overwrite it each time.
                 </li>
-                <li>Broken-link or expired-offer reports and any note you attach.</li>
+                <li>
+                  Reports about an offer (a broken link, wrong details, a fee, or a possible scam) and any note you
+                  attach. We don&rsquo;t record who sent a report, and only administrators can read the notes.
+                </li>
                 <li>Feedback form submissions: name, email, optional phone number, subject, category, and message. These are stored privately for administrators; when configured, a notification containing them is sent through Gmail.</li>
                 <li>Whether you want the weekly email digest.</li>
               </ul>
@@ -333,6 +336,7 @@ export default function PrivacyPage() {
                   Click events: kept to produce the &ldquo;most clicked&rdquo; sort and aggregate statistics; raw rows
                   are removed once they are no longer needed for those counts.
                 </li>
+                <li>Offer reports and notes: while we need them to explain what we decided about a listing.</li>
                 <li>Page-level analytics are aggregate only; retention follows our hosting provider&rsquo;s policy.</li>
                 <li>Server logs: per our hosting provider&rsquo;s retention, typically 30 days.</li>
                 <li>

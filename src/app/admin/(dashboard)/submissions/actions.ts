@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
@@ -20,7 +20,11 @@ export async function rejectDomainSubmissions(domain: string, formData: FormData
   if (!ids || formData.get("confirm") !== "yes") redirect(`${back}&error=confirm`);
 
   const { resources } = schema;
-  const stillPending = and(eq(resources.approved, false), isNotNull(resources.submittedBy));
+  const stillPending = and(
+    eq(resources.approved, false),
+    isNotNull(resources.submittedBy),
+    isNull(resources.hiddenReason),
+  );
   const rows = await db
     .select({ id: resources.id, url: resources.url })
     .from(resources)

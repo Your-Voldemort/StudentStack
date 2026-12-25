@@ -2,6 +2,7 @@
 // import, so the rules that protect admin edits can be tested.
 import { sql } from "drizzle-orm";
 import * as schema from "../src/db/schema";
+import { pilotFee } from "../src/lib/application-fee";
 import { pilotCheckout } from "../src/lib/checkout-constraints";
 import { pilotVerification } from "../src/lib/verification-details";
 import type { NormalizedResource } from "./normalize-data";
@@ -23,6 +24,7 @@ export function toResourceRow(r: NormalizedResource, categoryId: number, now: Da
     verificationNeeded: r.verificationNeeded ?? null,
     verificationDetails: pilotVerification(r.slug),
     checkoutConstraints: pilotCheckout(r.slug),
+    applicationFee: pilotFee(r.slug),
     creditCardRequired: r.creditCardRequired ?? null,
     duration: r.duration ?? null,
     kind: r.kind ?? "perk",
@@ -38,8 +40,9 @@ export function toResourceRow(r: NormalizedResource, categoryId: number, now: Da
   };
 }
 
-// Applied to rows that already exist. verificationDetails and
-// checkoutConstraints are left out on purpose (issues #144, #146): only admins
+// Applied to rows that already exist. verificationDetails,
+// checkoutConstraints and applicationFee are left out on purpose (issues #144,
+// #146, #147), and so are approved and hiddenReason: only admins
 // change them after a row is created, and a COALESCE would bring back facts
 // that an admin had cleared.
 export const RESOURCE_CONFLICT_SET = {

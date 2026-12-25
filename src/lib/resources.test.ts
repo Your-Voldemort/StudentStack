@@ -155,7 +155,10 @@ describe("with a database", () => {
     fakeDb.queue([row({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null })]);
     const [legacy] = await getAllResources();
     expect(legacy).toMatchObject({ verificationNeeded: "none", verificationDetails: null, checkoutConstraints: null });
-    expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("checkoutConstraints");
+    const columns = fakeDb.call(0, "select")!.args[0];
+    expect(columns).toHaveProperty("checkoutConstraints");
+    expect(columns).toHaveProperty("applicationFee");
+    for (const secret of ["submitterFeeAnswer", "hiddenReason", "submittedBy"]) expect(columns).not.toHaveProperty(secret);
     expect(fakeDb.call(0, "select")!.args[0]).toHaveProperty("verificationDetails");
   });
 

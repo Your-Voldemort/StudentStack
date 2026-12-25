@@ -15,6 +15,7 @@ import {
   jsonb,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type { CandidateFields } from "../lib/ingestion/types";
 
 // Structured eligibility for opportunities (issue #78). Every field is
@@ -68,6 +69,13 @@ export type CheckoutConstraints = {
       | { rule: "study_country" } // must match the country the student studies in
     );
   currency?: SourcedFact & { currencies: string[] }; // ISO 4217; any one of them
+};
+
+// What a provider says about paying to apply (issue #147). NULL = not reviewed.
+export type ApplicationFee = SourcedFact & {
+  outcome: "none" | "may_apply" | "required";
+  amount?: number; // set together with currency, or not at all
+  currency?: string; // ISO 4217
 };
 
 export const RESOURCE_KIND_VALUES = [
@@ -129,6 +137,7 @@ export const resources = pgTable("resources", {
   // Account region or currency needed to pay. NULL = not reviewed. Separate
   // from regions / regionLocked, which say where the offer is available.
   checkoutConstraints: jsonb("checkout_constraints").$type<CheckoutConstraints>(),
+  applicationFee: jsonb("application_fee").$type<ApplicationFee>(),
   creditCardRequired: boolean("credit_card_required"),
   duration: text("duration", {
     enum: ["one_time", "one_year", "while_student", "lifetime"],
@@ -154,7 +163,14 @@ export const resources = pgTable("resources", {
   // Optional public credit a student asked for when submitting (issue #82),
   // e.g. "Priya, IIT Madras". Shown on /r/[slug] once approved.
   contributorCredit: text("contributor_credit"),
+  // The contributor's own answer to "does applying cost money?" (issue #147).
+  // For reviewers only: never public, and never copied into applicationFee.
+  submitterFeeAnswer: text("submitter_fee_answer", { enum: ["yes", "no", "unknown"] }),
   approved: boolean("approved").notNull().default(true),
+  // Set when an admin takes a live listing down (issue #147), together with
+  // approved = false. Tells it apart from a submission waiting for review.
+  hiddenReason: text("hidden_reason"),
+  hiddenAt: timestamp("hidden_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }).enableRLS();
@@ -254,6 +270,32 @@ export const submissionAttempts = pgTable("submission_attempts", {
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
   attempts: integer("attempts").notNull(),
 }).enableRLS();
+
+// Problems students report on a live resource (issues #76, #147). Private to
+// admins. One open row per resource and kind; closed rows are the record of
+// each decision, so they outlive a deleted resource.
+export const resourceReports = pgTable(
+  "resource_reports",
+  {
+    id: serial("id").primaryKey(),
+    resourceId: integer("resource_id").references(() => resources.id, { onDelete: "set null" }),
+    resourceSlug: text("resource_slug").notNull(),
+    resourceName: text("resource_name").notNull(),
+    kind: text("kind", {
+      enum: ["dead-link", "offer-expired", "wrong-info", "unexpected-charge", "misleading-fee", "suspected-scam"],
+    }).notNull(),
+    notes: jsonb("notes").$type<string[]>().notNull().default([]),
+    reportCount: integer("report_count").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastReportedAt: timestamp("last_reported_at", { withTimezone: true }).notNull().defaultNow(),
+    // NULL while open.
+    outcome: text("outcome", { enum: ["dismissed", "confirmed", "edited", "hidden"] }),
+    decisionNote: text("decision_note"),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("resource_reports_open_idx").on(t.resourceId, t.kind).where(sql`outcome is null`)],
+).enableRLS();
 
 export const clickEvents = pgTable("click_events", {
   id: serial("id").primaryKey(),

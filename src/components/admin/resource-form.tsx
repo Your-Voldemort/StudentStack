@@ -2,6 +2,7 @@ import type { Category, Resource } from "@/lib/resources";
 import { RESOURCE_KIND_VALUES } from "@/db/schema";
 import { ELIGIBILITY_LEVELS, toDateInputValue } from "@/lib/admin/opportunity-fields";
 import { ResourceFormShell, type ResourceFormAction } from "./resource-form-shell";
+import { FeeFields } from "./fee-fields";
 import { CheckoutFields } from "./checkout-fields";
 import { VerificationFields } from "./verification-fields";
 
@@ -132,6 +133,7 @@ export function ResourceForm({
       </label>
       <VerificationFields details={resource?.verificationDetails} />
       <CheckoutFields constraints={resource?.checkoutConstraints} />
+      <FeeFields fee={resource?.applicationFee} />
       <label className="flex flex-col gap-1 text-sm">
         Credit card required
         <select

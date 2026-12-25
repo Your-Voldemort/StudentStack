@@ -1,5 +1,6 @@
 import type { Category, Resource } from "./resources";
 import { FLAGSHIP_OPPORTUNITIES } from "./flagship-opportunities";
+import { pilotFee } from "./application-fee";
 import { pilotCheckout } from "./checkout-constraints";
 import { pilotVerification } from "./verification-details";
 
@@ -356,4 +357,5 @@ for (const [i, f] of FLAGSHIP_OPPORTUNITIES.entries()) {
 for (const resource of MOCK_RESOURCES) {
   resource.verificationDetails = pilotVerification(resource.slug);
   resource.checkoutConstraints = pilotCheckout(resource.slug);
+  resource.applicationFee = pilotFee(resource.slug);
 }

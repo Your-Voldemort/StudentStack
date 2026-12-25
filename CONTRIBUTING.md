@@ -142,6 +142,34 @@ in `src/lib/checkout-constraints.ts`.
 **Roll back:** deploy the old code first, then, if you need to, export the column and run
 `ALTER TABLE "resources" DROP COLUMN "checkout_constraints";`.
 
+### Application fees and reports
+
+**Fees.** `resources.application_fee` holds what a provider's own page says about paying to apply.
+Admins edit it under "Application fee" on the resource form; the rules are in
+`src/lib/application-fee.ts`. Use the official page only. "Not reviewed" is never shown as free to
+apply. Seeding adds `PILOT_FEES` to newly created rows only. The answer contributors give on
+`/submit` is a hint for reviewers and is never published.
+
+**Reports.** Students report a problem from a card or `/r/[slug]`, and admins review it on
+`/admin/reports`.
+
+- One open row per resource and problem type in `resource_reports`. Repeats raise its count and keep
+  up to five different notes, so a burst can't fill the queue.
+- Three or more reports only move an item up the list ("Review first"). Nothing is hidden, labelled,
+  or published automatically, and a fee alone is not evidence of fraud.
+- An admin dismisses the report, confirms it, opens the listing for editing, or hides the listing with
+  a reason. Closed reports record who decided what, when, and why.
+- A hidden listing has `approved = false` and a `hidden_reason`. Restore it from `/admin/reports`.
+- Never show notes, counts, or accusations on a public page or in the API.
+- Reports sent before this change are still in the `/admin` queue as unapproved resources. They can
+  only be dismissed there.
+
+**Deploy:** apply migration `0016` before the new code, for the same reason as `0014` above.
+**Roll back:** restore every hidden listing first. The old code would show them as new submissions, and
+its "Reject" button deletes. Then deploy the old code. Export the data before dropping
+`resource_reports` or the `application_fee`, `submitter_fee_answer`, `hidden_reason` and
+`hidden_at` columns.
+
 **Seeding deletes and reloads the resources and categories tables. Only run it
 against a disposable development database, not a shared or production database.**
 

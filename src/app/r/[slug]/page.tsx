@@ -11,6 +11,8 @@ import { comparisonSetsForResource } from "@/lib/comparisons";
 import { SiteHeader } from "@/components/home/site-chrome";
 import { ClaimButton } from "@/components/resource/claim-button";
 import { ClaimGuideSection } from "@/components/resource/claim-guide";
+import { FeeNote } from "@/components/resource/fee-note";
+import { ReportBrokenLink } from "@/components/directory/report-broken-link";
 import { CheckoutNote } from "@/components/resource/checkout-note";
 import { VerificationFacts } from "@/components/resource/verification-facts";
 import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
@@ -200,6 +202,10 @@ export default async function ResourcePage({
               ) : null}
             </div>
 
+            <div className="-mt-4 mb-10">
+              <ReportBrokenLink resource={{ id: resource.id, name: resource.name }} inline />
+            </div>
+
             <dl className="mb-12 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <DetailRow label="Category">
                 <Link href={`/directory?category=${resource.categorySlug}`} className="hover:underline">
@@ -224,6 +230,8 @@ export default async function ResourcePage({
                 </DetailRow>
               ) : null}
             </dl>
+
+            <FeeNote fee={resource.applicationFee} />
 
             <CheckoutNote constraints={resource.checkoutConstraints} />
 

@@ -226,7 +226,10 @@ describe("submitResource", () => {
       approved: false,
       submittedBy: "user-1",
       contributorCredit: "Asha",
+      submitterFeeAnswer: "unknown",
     });
+    // The answer is a hint for reviewers, not a reviewed fact.
+    expect(row).not.toHaveProperty("applicationFee");
     expect(row.slug).toMatch(/^figma-education-[0-9a-f-]{6}$/);
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
     expect(revalidatePath).toHaveBeenCalledWith("/submit");

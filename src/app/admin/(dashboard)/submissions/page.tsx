@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { feeAnswerText } from "@/lib/submissions";
 import { getContributorHistory, getPendingSubmissions } from "@/lib/resources";
 import { groupByDomain, MAX_DOMAIN_BATCH } from "@/lib/submission-domains";
 import { rejectDomainSubmissions } from "./actions";
@@ -63,6 +64,7 @@ export default async function DomainReviewPage({
                       <span className="font-medium">{submission.name}</span>
                       <span className="text-muted-foreground block break-all">{submission.url}</span>
                       <span className="block">{submission.description}</span>
+                      <span className="block">{feeAnswerText(submission.submitterFeeAnswer)}</span>
                       <span className="text-muted-foreground block text-xs">
                         Sent {submittedDate.format(submission.createdAt)} · this contributor has {past?.approved ?? 0}{" "}
                         approved and {past?.pending ?? 0} waiting

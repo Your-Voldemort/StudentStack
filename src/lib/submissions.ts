@@ -11,7 +11,8 @@ export type SubmissionField =
   | "categoryId"
   | "costType"
   | "region"
-  | "credit";
+  | "credit"
+  | "feeAnswer";
 export type SubmissionErrors = Partial<Record<SubmissionField, string>>;
 
 export type SubmissionValue = {
@@ -23,7 +24,14 @@ export type SubmissionValue = {
   costType: Resource["costType"];
   region: Resource["region"];
   credit: string | null;
+  feeAnswer: "yes" | "no" | "unknown";
 };
+
+/** What the contributor said about fees, worded for reviewers. */
+export function feeAnswerText(answer: SubmissionValue["feeAnswer"] | null | undefined): string {
+  if (!answer) return "Application fee: not asked";
+  return `Application fee, according to the contributor: ${{ yes: "yes", no: "no", unknown: "not sure" }[answer]}`;
+}
 
 const LIMITS = { name: 80, url: 500, tagline: 90, descriptionMin: 20, description: 600, credit: 40 };
 
@@ -108,6 +116,9 @@ export function validateSubmission(
   if (credit.length > LIMITS.credit) errors.credit = `Keep the credit under ${LIMITS.credit} characters.`;
   else if (/https?:|www\.|[<>]/i.test(credit)) errors.credit = "Use a name, not a link.";
 
+  // Never blocks a submission: anything but a clear answer means "not sure".
+  const feeAnswer = input.feeAnswer === "yes" || input.feeAnswer === "no" ? input.feeAnswer : "unknown";
+
   if (Object.keys(errors).length > 0 || !url || !isCostType) return { ok: false, errors };
   return {
     ok: true,
@@ -120,6 +131,7 @@ export function validateSubmission(
       costType: costType as Resource["costType"],
       region,
       credit: credit || null,
+      feeAnswer,
     },
   };
 }

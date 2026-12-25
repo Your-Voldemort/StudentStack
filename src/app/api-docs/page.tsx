@@ -151,6 +151,17 @@ export default function ApiDocsPage() {
                 Each part can have a <Code>note</Code>, and always has its own source and checked date.
               </li>
             </ul>
+            <h3 className="text-base font-semibold">Application fee</h3>
+            <p className="text-sm">
+              <Code>applicationFee</Code> is what the provider&apos;s own page says about paying to apply.{" "}
+              <Code>null</Code> means nobody has reviewed it, so don&apos;t show it as free to apply.
+            </p>
+            <Block>{`"applicationFee": { "outcome": "required", "amount": 500, "currency": "INR", "sourceUrl": "https://…", "checkedOn": "2026-12-26" }`}</Block>
+            <p className="text-sm">
+              <Code>outcome</Code> is <Code>none</Code>, <Code>may_apply</Code> or <Code>required</Code>.{" "}
+              <Code>amount</Code> and <Code>currency</Code> are left out when the amount isn&apos;t confirmed. A fee is
+              not a sign that an offer is a scam. Student reports are never part of this API.
+            </p>
           </section>
 
           <section className="mb-10 flex flex-col gap-4" aria-labelledby="one-heading">

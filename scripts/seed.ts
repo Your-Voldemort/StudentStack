@@ -8,8 +8,8 @@
 // refreshed. The admin-editable columns (verificationNeeded,
 // creditCardRequired, duration) are backfilled only where currently NULL so
 // manual /admin corrections survive a re-seed, and status is left untouched
-// so link-health verdicts (broken/expired) are preserved. verificationDetails
-// and checkoutConstraints are never changed on an existing row. The rules are in seed-rows.ts.
+// so link-health verdicts (broken/expired) are preserved. Reviewed
+// facts and hidden listings are never changed on an existing row. The rules are in seed-rows.ts.
 import { sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { normalizeAll } from "./normalize-data";
