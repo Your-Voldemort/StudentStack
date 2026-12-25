@@ -97,6 +97,25 @@ Review those files before using `pnpm db:migrate` to apply them to your developm
 database. `pnpm db:check` checks generated migration consistency; it is not a
 database connectivity test. `pnpm db:studio` opens the database browser.
 
+### Submission limits and batch review
+
+Two separate limits apply to `/submit`: five offers waiting for review, and 10 attempts per
+account in 60 minutes (`src/lib/submission-limit.ts`).
+
+- **What counts:** a send that passes the form's own checks. Typos don't use an attempt. All
+  10 can be used at once, and the count starts over 60 minutes after the first.
+- **Storage:** one row per account in `submission_attempts`, overwritten in place and updated
+  in a single statement, so parallel requests share one count. Apply the migration before
+  deploying the code.
+- **If the database fails:** the submission is refused with a "try again" message.
+- **No IP limit:** the app can't tell whether forwarding headers come from a trusted proxy on
+  every host, so it doesn't use them. Submitting needs an account, and IP addresses are not stored.
+
+`/admin/submissions` groups waiting submissions by domain. `www.example.com` counts as
+`example.com`; any other subdomain is separate. An admin previews up to 25, picks which to
+reject, and confirms. Approved offers, reports, and anything sent after the preview are never
+touched. The counts are context for the reviewer, not a verdict.
+
 ## Verify a change
 
 Run these checks from the repository root:
