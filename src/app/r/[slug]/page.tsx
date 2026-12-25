@@ -14,6 +14,7 @@ import { BookmarksProvider } from "@/components/bookmarks/bookmarks-provider";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
 import { ReviewForm } from "@/components/reviews/review-form";
+import { VerifiedStudentBadge } from "@/components/reviews/verified-student-badge";
 import { HelpfulButton, HelpfulVotesProvider } from "@/components/reviews/helpful-votes";
 import { getRatingSummary, getResourceReviews } from "@/lib/reviews";
 import { getGotItCount } from "@/lib/bookmarks";
@@ -302,11 +303,7 @@ export default async function ResourcePage({
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                             <RatingStars value={review.rating} />
                             <span className="font-medium">Student</span>
-                            {review.verifiedStudent ? (
-                              <span className="rounded-full border border-emerald-700 px-2 py-0.5 text-xs text-emerald-300">
-                                Verified student
-                              </span>
-                            ) : null}
+                            {review.verifiedStudent ? <VerifiedStudentBadge /> : null}
                             <span className="text-xs text-muted-foreground">{reviewDate.format(review.createdAt)}</span>
                           </div>
                           {review.comment ? <p className="mt-2 whitespace-pre-line text-sm">{review.comment}</p> : null}

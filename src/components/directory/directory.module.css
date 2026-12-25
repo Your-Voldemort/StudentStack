@@ -38,6 +38,7 @@
   --d-ink: #111418;
   --d-ink-secondary: #27272a;
   --d-muted: #71717a;
+  --d-green: #15803d;
 }
 
 /* Shared components and Tailwind utilities use the global shadcn tokens, which
@@ -842,6 +843,14 @@ details[open] > summary .chevronIcon {
 
 .ratingRow:hover {
   color: var(--d-ink);
+}
+
+.verifiedStudent {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: var(--d-green);
 }
 
 .gotItRow {
