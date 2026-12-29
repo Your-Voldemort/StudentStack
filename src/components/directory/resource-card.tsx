@@ -8,8 +8,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { EligibilityProfile } from "@/lib/eligibility";
 import type { Resource } from "@/lib/resources";
 import { relativeTime } from "@/lib/format";
+import { EligibilityReasons } from "./eligibility-reasons";
 import { ReportBrokenLink } from "./report-broken-link";
 import { BookmarkButton } from "@/components/bookmarks/bookmark-button";
 import { RatingStars } from "@/components/reviews/rating-stars";
@@ -89,9 +91,12 @@ function trackOfferClick(resourceId: number) {
 export const ResourceCard = memo(function ResourceCard({
   resource,
   onTagClick,
+  eligibility = null,
 }: {
   resource: Resource;
   onTagClick: (tag: string) => void;
+  /** The student's saved profile; without one no personal reasons are shown. */
+  eligibility?: EligibilityProfile | null;
 }) {
   const [copied, setCopied] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -221,6 +226,8 @@ export const ResourceCard = memo(function ResourceCard({
         <GraduationCap className={styles.verifyIcon} aria-hidden />
         <span>{verificationText(resource)}</span>
       </p>
+
+      {eligibility ? <EligibilityReasons resource={resource} profile={eligibility} /> : null}
 
       <div className={styles.cardFoot}>
         {verified ? (
