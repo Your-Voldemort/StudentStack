@@ -79,7 +79,7 @@ export default function PrivacyPage() {
               StudentStack is a free directory of student perks, scholarships, fellowships, internships, and government
               schemes. This page says exactly what we collect, why, where it lives, and how to get rid of it.
             </p>
-            <p className="mt-3 text-xs text-muted-foreground">Last updated 11 December 2026</p>
+            <p className="mt-3 text-xs text-muted-foreground">Last updated 25 December 2026</p>
           </header>
 
           <article className="flex flex-col gap-10 text-sm leading-relaxed">
@@ -141,6 +141,10 @@ export default function PrivacyPage() {
                 <li>
                   Offers you submit, including an optional public credit such as &ldquo;Priya, IIT Madras&rdquo;. That
                   credit is shown publicly if you provide it.
+                </li>
+                <li>
+                  How many offers you tried to submit in the current hour, to limit spam. We keep one count per account
+                  and overwrite it each time.
                 </li>
                 <li>Broken-link or expired-offer reports and any note you attach.</li>
                 <li>Feedback form submissions: name, email, optional phone number, subject, category, and message. These are stored privately for administrators; when configured, a notification containing them is sent through Gmail.</li>

@@ -5,6 +5,7 @@ import { FlagshipRefreshList } from "@/components/admin/flagship-refresh-list";
 import { FLAGSHIP_OPPORTUNITIES } from "@/lib/flagship-opportunities";
 import { flagshipsNeedingRefresh } from "@/lib/flagship-freshness";
 import { getAllResources, getPendingSubmissions } from "@/lib/resources";
+import { groupByDomain } from "@/lib/submission-domains";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { approveSubmission, deleteResource, rejectSubmission, updateStatus } from "./actions";
 
@@ -53,6 +54,7 @@ export default async function AdminDashboard() {
   const counts = { active: 0, expired: 0, broken: 0 } as Record<string, number>;
   for (const r of resources) counts[r.status]++;
   const flagshipRefresh = flagshipsNeedingRefresh(FLAGSHIP_OPPORTUNITIES, new Date());
+  const repeatedDomains = groupByDomain(pending).filter((group) => group.submissions.length > 1);
 
   return (
     <div>
@@ -76,6 +78,20 @@ export default async function AdminDashboard() {
           <h2 id="review-queue" className="mb-3 text-lg font-bold">
             Waiting for review ({pending.length})
           </h2>
+          {repeatedDomains.length > 0 && (
+            <p className="mb-3 text-sm">
+              Domains with several submissions:{" "}
+              {repeatedDomains.map((group, i) => (
+                <span key={group.domain}>
+                  {i > 0 && ", "}
+                  <Link href={`/admin/submissions?domain=${encodeURIComponent(group.domain)}`} className="underline">
+                    {group.domain}
+                  </Link>{" "}
+                  ({group.submissions.length})
+                </span>
+              ))}
+            </p>
+          )}
           <ul className="border-line divide-line divide-y border-y">
             {pending.map((submission) => (
               <li key={submission.id} className="flex flex-col gap-2 py-4">

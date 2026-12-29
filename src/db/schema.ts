@@ -198,6 +198,14 @@ export const reviewVotes = pgTable(
   (t) => [primaryKey({ columns: [t.reviewId, t.userId] })],
 ).enableRLS();
 
+// Submission attempts per account in the current window (issue #148). One row
+// per student, overwritten in place; see src/lib/submission-limit.ts.
+export const submissionAttempts = pgTable("submission_attempts", {
+  userId: uuid("user_id").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").notNull(),
+}).enableRLS();
+
 export const clickEvents = pgTable("click_events", {
   id: serial("id").primaryKey(),
   resourceId: integer("resource_id")

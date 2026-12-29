@@ -62,6 +62,14 @@ export function urlMatchKey(url: string): string {
     .replace(/\/+$/, "");
 }
 
+// Domain used to group submissions for review (issue #148): the parsed
+// hostname without a leading "www.". Other subdomains stay separate, because
+// unrelated people share hosts such as github.io.
+export function submissionHost(url: string | null): string | null {
+  if (!url || !URL.canParse(url)) return null;
+  return new URL(url).hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "") || null;
+}
+
 export function validateSubmission(
   input: Record<string, string | undefined>,
   categoryIds: number[],
